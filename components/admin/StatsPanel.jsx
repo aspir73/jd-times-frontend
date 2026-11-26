@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { getAdminStats } from '@/lib/api';
+import { exportSheetNow, getAdminStats } from '@/lib/api';
+import { buttonClass } from './adminUtils';
 
 const DAYS = 30;
 
@@ -122,6 +123,55 @@ function DailyBarChart({ title, unit, series }) {
   );
 }
 
+/** 매일 07시 자동으로 하는 구글 시트 내보내기를 지금 바로 한 번 실행 (연결 확인·재전송용) */
+function SheetExportCard() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+
+  const run = async () => {
+    setBusy(true);
+    setError('');
+    setResult(null);
+    try {
+      setResult(await exportSheetNow());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-4 py-3 flex flex-wrap items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">구글 시트 내보내기</p>
+        <p className="text-[11px] text-(--color-ink-faint)">
+          매일 07:00에 지난 24시간 수집 기사를 &ldquo;JD Times 수집 기사&rdquo; 시트에 자동 저장합니다. 이미 저장된 기사는 다시 넣지 않습니다.
+        </p>
+        {error && <p className="text-xs text-(--color-stamp-red) mt-1">{error}</p>}
+        {result?.skipped && <p className="text-xs text-(--color-stamp-red) mt-1">시트 연결이 설정되지 않았습니다 ({result.skipped}).</p>}
+        {result?.sent !== undefined && (
+          <p className="text-xs text-(--color-ink-soft) mt-1">
+            {result.sent}건 전송 (원문 링크 {result.originalLinks}건) · 새로 추가 {result.response?.appended ?? 0}건, 중복 제외 {result.response?.skipped ?? 0}건
+            {result.response?.spreadsheetUrl && (
+              <>
+                {' · '}
+                <a href={result.response.spreadsheetUrl} target="_blank" rel="noreferrer" className="text-(--color-wire-blue) underline">
+                  시트 열기
+                </a>
+              </>
+            )}
+          </p>
+        )}
+      </div>
+      <button onClick={run} disabled={busy} className={buttonClass}>
+        {busy ? '보내는 중…' : '지금 보내기'}
+      </button>
+    </div>
+  );
+}
+
 export default function StatsPanel() {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState('');
@@ -137,6 +187,7 @@ export default function StatsPanel() {
 
   return (
     <div className="space-y-5">
+      <SheetExportCard />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatTile label="전체 사용자" value={users.total} sub={`활성 ${users.active} · 대기 ${users.pending} · 정지 ${users.suspended}`} />
         <StatTile label="최근 7일 접속" value={users.active7d} sub={`오늘(24시간) ${users.active1d}명 · 신규 가입 ${users.new7d}명`} />
