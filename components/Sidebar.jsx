@@ -27,6 +27,7 @@ export default function Sidebar({
   onClose,
   pageMode,
   onSelectToday,
+  onSelectDigest,
   pickedCount,
 }) {
   const { user, logout } = useAuth() || {};
@@ -90,11 +91,25 @@ export default function Sidebar({
           </button>
         )}
 
+        {onSelectDigest && (
+          <button
+            onClick={() => { onSelectDigest(); onClose?.(); }}
+            className={[
+              'w-full flex items-center justify-between rounded px-3 py-2 text-sm cursor-pointer transition-colors mb-1',
+              pageMode === 'digest'
+                ? 'bg-(--color-wire-blue) text-(--color-paper) font-semibold'
+                : 'text-(--color-ink) hover:bg-(--color-rule)/60',
+            ].join(' ')}
+          >
+            <span>🔥 핫이슈 Top</span>
+          </button>
+        )}
+
         <button
           onClick={() => { onSelect({ type: 'all' }); onClose?.(); }}
           className={[
             'w-full flex items-center justify-between rounded px-3 py-2 text-sm cursor-pointer transition-colors',
-            pageMode !== 'today' && selected.type === 'all'
+            pageMode === 'browse' && selected.type === 'all'
               ? 'bg-(--color-ink) text-(--color-paper) font-semibold'
               : 'text-(--color-ink) hover:bg-(--color-rule)/60',
           ].join(' ')}
@@ -124,7 +139,7 @@ export default function Sidebar({
           {[...grouped.entries()].map(([category, categoryFeeds]) => {
             const isCollapsed = collapsed[category];
             const isSelectedCategory =
-              pageMode !== 'today' && selected.type === 'category' && selected.value === category;
+              pageMode === 'browse' && selected.type === 'category' && selected.value === category;
             const unread = unreadByCategory?.[category] || 0;
 
             return (
@@ -168,7 +183,7 @@ export default function Sidebar({
                   <div className="ml-5 border-l border-(--color-rule) pl-2 mt-0.5 space-y-0.5">
                     {categoryFeeds.map((feed) => {
                       const isSelectedFeed =
-                        pageMode !== 'today' && selected.type === 'feed' && selected.value === feed.id;
+                        pageMode === 'browse' && selected.type === 'feed' && selected.value === feed.id;
                       const feedUnread = unreadByFeed?.[feed.id] || 0;
                       return (
                         <div key={feed.id} className="group flex items-center">

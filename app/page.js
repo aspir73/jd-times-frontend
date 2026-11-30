@@ -9,10 +9,12 @@ import SelectionBar from '@/components/SelectionBar';
 import ClusterCard from '@/components/ClusterCard';
 import ClusterListItem from '@/components/ClusterListItem';
 import TodayNews from '@/components/TodayNews';
+import HotDigest from '@/components/HotDigest';
 import FeedManagerSheet from '@/components/feeds/FeedManagerSheet';
 import {
   getFeeds,
   getClusters,
+  getHotDigest,
   createFeed,
   updateFeed,
   deleteFeed,
@@ -23,6 +25,8 @@ import {
   reorderPicks,
   getPicks,
 } from '@/lib/api';
+
+const DIGEST_WINDOW_HOURS = 12; // 경영진 보고용 핫이슈 다이제스트 기준 시간
 
 const VIEW_MODE_KEY = 'jdtimes:viewMode';
 const DEFAULT_FILTER = 'UNREAD'; // 기본 탭: 첫 진입 & "전체 새로고침" 시
@@ -370,6 +374,74 @@ export default function Home() {
     setSelected(sel);
   }, []);
 
+  const handleSelectDigest = useCallback(() => setPageMode('digest'), []);
+
+  // --- 핫이슈 다이제스트(경영진 보고용 Top 기사 추천) ---
+  const [digestTopics, setDigestTopics] = useState([]);
+  const [digestLoading, setDigestLoading] = useState(false);
+  const [digestError, setDigestError] = useState('');
+
+  const loadDigest = useCallback(async () => {
+    setDigestLoading(true);
+    setDigestError('');
+    try {
+      const data = await getHotDigest({ hours: DIGEST_WINDOW_HOURS });
+      setDigestTopics(data.topics || []);
+    } catch (err) {
+      setDigestError(err.message || '핫이슈를 불러오지 못했습니다.');
+    } finally {
+      setDigestLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pageMode !== 'digest') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 핫이슈 탭 진입 시 조회
+    loadDigest();
+  }, [pageMode, loadDigest]);
+
+  const updateDigestArticleInState = useCallback((articleId, patch) => {
+    setDigestTopics((prev) =>
+      prev.map((topic) => ({
+        ...topic,
+        clusters: topic.clusters.map((cluster) => {
+          const updateIfMatch = (a) => (a.articleId === articleId ? { ...a, ...patch } : a);
+          return {
+            ...cluster,
+            primaryArticle: updateIfMatch(cluster.primaryArticle),
+            relatedArticles: cluster.relatedArticles.map(updateIfMatch),
+          };
+        }),
+      }))
+    );
+  }, []);
+
+  // 실제 API 호출과 실패 시 롤백은 브라우즈 화면과 동일한 핸들러에 맡기고,
+  // 여기서는 다이제스트 화면 자체의 표시 상태만 같이 낙관적으로 갱신한다.
+  const handleDigestToggleRead = useCallback(
+    (article) => {
+      updateDigestArticleInState(article.articleId, { isRead: true });
+      return handleToggleRead(article);
+    },
+    [handleToggleRead, updateDigestArticleInState]
+  );
+
+  const handleDigestToggleBookmark = useCallback(
+    (article) => {
+      updateDigestArticleInState(article.articleId, { isBookmarked: !article.isBookmarked });
+      return handleToggleBookmark(article);
+    },
+    [handleToggleBookmark, updateDigestArticleInState]
+  );
+
+  const handleDigestTogglePick = useCallback(
+    (article) => {
+      updateDigestArticleInState(article.articleId, { isPicked: !article.isPicked });
+      return handleTogglePick(article);
+    },
+    [handleTogglePick, updateDigestArticleInState]
+  );
+
   // --- 선택(체크박스) & 일괄 읽음/읽지 않음 처리 ---
   const handleToggleSelect = useCallback((cluster) => {
     setSelectedIds((prev) => {
@@ -483,6 +555,7 @@ export default function Home() {
         onClose={() => setSidebarOpen(false)}
         pageMode={pageMode}
         onSelectToday={() => setPageMode('today')}
+        onSelectDigest={handleSelectDigest}
         pickedCount={pickedCount}
       />
 
@@ -497,11 +570,15 @@ export default function Home() {
               ☰
             </button>
             <h2 className="font-(family-name:--font-display) text-2xl font-bold truncate">
-              {pageMode === 'today' ? 'Today News' : scopeLabel}
+              {pageMode === 'today' ? 'Today News' : pageMode === 'digest' ? '🔥 핫이슈 Top' : scopeLabel}
             </h2>
           </div>
           <span className="shrink-0 font-(family-name:--font-mono) text-xs text-(--color-ink-faint)">
-            {pageMode === 'today' ? `스크랩 ${pickedCount}건` : `${visibleClusters.length}건 표시 중`}
+            {pageMode === 'today'
+              ? `스크랩 ${pickedCount}건`
+              : pageMode === 'digest'
+                ? `${digestTopics.reduce((sum, t) => sum + t.clusters.length, 0)}건 추천`
+                : `${visibleClusters.length}건 표시 중`}
           </span>
         </header>
 
@@ -517,6 +594,17 @@ export default function Home() {
             onViewModeChange={setViewMode}
             onRemovePick={handleRemovePickById}
             onReorderPick={handleReorderPick}
+          />
+        ) : pageMode === 'digest' ? (
+          <HotDigest
+            topics={digestTopics}
+            loading={digestLoading}
+            error={digestError}
+            windowHours={DIGEST_WINDOW_HOURS}
+            onRefresh={loadDigest}
+            onToggleRead={handleDigestToggleRead}
+            onToggleBookmark={handleDigestToggleBookmark}
+            onTogglePick={handleDigestTogglePick}
           />
         ) : (
         <>
