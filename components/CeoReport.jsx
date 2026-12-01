@@ -5,6 +5,33 @@
  * 데이터: GET /api/admin/ceo-report (백엔드가 Apps Script로 시트를 읽어 10분 캐시)
  */
 
+// CEO 선정 작업이 쓰는 분류 순서 (이 순서대로 섹션을 보여주고, 목록에 없는 분류는 뒤에 붙인다)
+const CATEGORY_ORDER = [
+  'AI 보안',
+  '보안사고',
+  '정책·규제',
+  '삼성 보안',
+  'LG전자 스마트홈·IoT·HVAC',
+  '스마트홈·IoT',
+];
+
+/** 한 날짜의 기사들을 분류별로 묶기 (분류 안에서는 순위순) */
+function groupByCategory(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const key = item.category || '기타';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  const rank = (c) => {
+    const i = CATEGORY_ORDER.indexOf(c);
+    return i === -1 ? CATEGORY_ORDER.length : i;
+  };
+  return [...groups.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]))
+    .map(([category, list]) => [category, [...list].sort((a, b) => (a.rank || 99) - (b.rank || 99))]);
+}
+
 function formatDateLabel(date) {
   const [y, m, d] = date.split('-').map(Number);
   const day = ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
@@ -20,11 +47,6 @@ function ReportItem({ item }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-            {item.category && (
-              <span className="rounded border border-(--color-wire-blue)/40 bg-(--color-wire-blue)/10 px-1.5 py-0.5 text-[11px] font-medium text-(--color-wire-blue)">
-                {item.category}
-              </span>
-            )}
             <span
               className={[
                 'rounded border px-1.5 py-0.5 text-[11px]',
@@ -132,9 +154,19 @@ export default function CeoReport({ reports, spreadsheetUrl, selectedDate, onSel
       )}
 
       {current && (
-        <div className="space-y-3">
-          {current.items.map((item, i) => (
-            <ReportItem key={`${current.date}-${item.articleId || i}`} item={item} />
+        <div className="space-y-6">
+          {groupByCategory(current.items).map(([category, list]) => (
+            <section key={category}>
+              <h3 className="mb-2 flex items-baseline gap-2 border-b border-(--color-rule) pb-1">
+                <span className="text-sm font-semibold text-(--color-wire-blue)">{category}</span>
+                <span className="font-(family-name:--font-mono) text-[11px] text-(--color-ink-faint)">{list.length}건</span>
+              </h3>
+              <div className="space-y-3">
+                {list.map((item, i) => (
+                  <ReportItem key={`${current.date}-${item.articleId || i}`} item={item} />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}
