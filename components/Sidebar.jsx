@@ -27,7 +27,7 @@ export default function Sidebar({
   onClose,
   pageMode,
   onSelectToday,
-  onSelectDigest,
+  onSelectCeo,
   pickedCount,
 }) {
   const { user, logout } = useAuth() || {};
@@ -91,17 +91,17 @@ export default function Sidebar({
           </button>
         )}
 
-        {onSelectDigest && (
+        {onSelectCeo && (
           <button
-            onClick={() => { onSelectDigest(); onClose?.(); }}
+            onClick={() => { onSelectCeo(); onClose?.(); }}
             className={[
               'w-full flex items-center justify-between rounded px-3 py-2 text-sm cursor-pointer transition-colors mb-1',
-              pageMode === 'digest'
+              pageMode === 'ceo'
                 ? 'bg-(--color-wire-blue) text-(--color-paper) font-semibold'
                 : 'text-(--color-ink) hover:bg-(--color-rule)/60',
             ].join(' ')}
           >
-            <span>🔥 핫이슈 Top</span>
+            <span>CEO Report</span>
           </button>
         )}
 
