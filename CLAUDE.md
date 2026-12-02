@@ -9,3 +9,13 @@
 ## 클라우드 세션(모바일 앱 / claude.ai/code)에서 작업할 때
 - Vercel 배포는 main push만으로 되므로 클라우드에서도 그대로 진행한다. 배포 결과는 `gh api repos/aspir73/jd-times-frontend/commits/<sha>/status`로 확인한다.
 - 이 버전의 Next.js는 학습 데이터와 API·규칙이 다를 수 있다. 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 관련 문서를 확인하고, push 전에 `npm run build`가 통과하는지 확인한다.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
