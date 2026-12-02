@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * CEO Report 화면 — 매일 07:30 Claude 예약 작업이 구글 시트 "CEO 보고" 탭에 기록한 선정 기사를 보여준다.
+ * CEO Report 화면 — 매일 07:00 Claude 예약 작업이 구글 시트 "CEO 보고" 탭에 기록한 선정 기사를 보여준다.
  * 데이터: GET /api/admin/ceo-report (백엔드가 Apps Script로 시트를 읽어 10분 캐시)
  */
 
@@ -94,7 +94,7 @@ export default function CeoReport({ reports, spreadsheetUrl, selectedDate, onSel
     <div className="px-4 sm:px-6 py-5 space-y-4 max-w-3xl">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-(--color-ink-soft)">
-          매일 07:30, 전날 수집 기사 중 CEO에게 보고할 만한 기사를 Claude가 원문을 읽고 골랐습니다.
+          매일 07:00, 전날 발행 기사 중 CEO에게 보고할 만한 기사를 Claude가 원문을 읽고 골랐습니다.
         </p>
         <div className="flex shrink-0 gap-2">
           {spreadsheetUrl && (
