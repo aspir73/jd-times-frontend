@@ -6,6 +6,9 @@
 - 이 저장소는 PUBLIC이다 — 비밀값, 개인 이메일 같은 정보는 코드·커밋·이 파일에 쓰지 않는다. `public/__qa-login.html`은 절대 커밋하지 않는다.
 - `next dev`가 이 파일 끝에 자동으로 넣는 nextjs-agent-rules 블록은 커밋하지 않는다.
 
+## 세션 인계 (PC ↔ 클라우드)
+- 작업 상태·결정 이유·남은 일은 백엔드 저장소의 `docs/HANDOFF.md`(https://github.com/aspir73/jd-times-backend/blob/main/docs/HANDOFF.md)에 모아 둔다. 세션을 시작하면 먼저 읽고, 의미 있는 작업을 마치면 거기에 갱신한다(백엔드 저장소가 세션에 없으면 사용자에게 알린다).
+
 ## 클라우드 세션(모바일 앱 / claude.ai/code)에서 작업할 때
 - Vercel 배포는 main push만으로 되므로 클라우드에서도 그대로 진행한다. 배포 결과는 `gh api repos/aspir73/jd-times-frontend/commits/<sha>/status`로 확인한다.
 - 이 버전의 Next.js는 학습 데이터와 API·규칙이 다를 수 있다. 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 관련 문서를 확인하고, push 전에 `npm run build`가 통과하는지 확인한다.
