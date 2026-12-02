@@ -123,7 +123,7 @@ function DailyBarChart({ title, unit, series }) {
   );
 }
 
-/** 매일 07시 자동으로 하는 구글 시트 내보내기를 지금 바로 한 번 실행 (연결 확인·재전송용) */
+/** 매일 06:30 자동으로 하는 구글 시트 내보내기를 지금 바로 한 번 실행 (연결 확인·재전송용) */
 function SheetExportCard() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
@@ -147,7 +147,7 @@ function SheetExportCard() {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">구글 시트 내보내기</p>
         <p className="text-[11px] text-(--color-ink-faint)">
-          매일 07:00에 지난 24시간 수집 기사를 &ldquo;JD Times 수집 기사&rdquo; 시트에 자동 저장합니다. 이미 저장된 기사는 다시 넣지 않습니다.
+          매일 06:30에 지난 24시간 수집 기사를 &ldquo;JD Times 수집 기사&rdquo; 시트에 자동 저장합니다. 이미 저장된 기사는 다시 넣지 않습니다.
         </p>
         {error && <p className="text-xs text-(--color-stamp-red) mt-1">{error}</p>}
         {result?.skipped && <p className="text-xs text-(--color-stamp-red) mt-1">시트 연결이 설정되지 않았습니다 ({result.skipped}).</p>}
