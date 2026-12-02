@@ -9,12 +9,13 @@ import SelectionBar from '@/components/SelectionBar';
 import ClusterCard from '@/components/ClusterCard';
 import ClusterListItem from '@/components/ClusterListItem';
 import TodayNews from '@/components/TodayNews';
-import HotDigest from '@/components/HotDigest';
+import CeoReport from '@/components/CeoReport';
+import { useAuth } from '@/components/AuthProvider';
 import FeedManagerSheet from '@/components/feeds/FeedManagerSheet';
 import {
   getFeeds,
   getClusters,
-  getHotDigest,
+  getCeoReport,
   createFeed,
   updateFeed,
   deleteFeed,
@@ -26,7 +27,7 @@ import {
   getPicks,
 } from '@/lib/api';
 
-const DIGEST_WINDOW_HOURS = 12; // 경영진 보고용 핫이슈 다이제스트 기준 시간
+const CEO_REPORT_DAYS = 14; // CEO Report 화면에서 보여줄 최근 보고일 수
 
 const VIEW_MODE_KEY = 'jdtimes:viewMode';
 const DEFAULT_FILTER = 'UNREAD'; // 기본 탭: 첫 진입 & "전체 새로고침" 시
@@ -48,7 +49,9 @@ export default function Home() {
   const skipNextPeriodEffectRef = useRef(false);
 
   const [selected, setSelected] = useState({ type: 'all' });
-  const [pageMode, setPageMode] = useState('browse'); // 'browse' | 'today'
+  const [pageMode, setPageMode] = useState('browse'); // 'browse' | 'today' | 'ceo'
+  const { user } = useAuth() || {};
+  const isAdmin = user?.role === 'admin'; // CEO Report는 어드민만
   // 처음 진입할 때도, "전체 새로고침" 후에도 안 읽은 기사부터 보이도록 기본 탭은 "읽지 않음"
   const [activeFilter, setActiveFilter] = useState(DEFAULT_FILTER);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -374,73 +377,35 @@ export default function Home() {
     setSelected(sel);
   }, []);
 
-  const handleSelectDigest = useCallback(() => setPageMode('digest'), []);
+  const handleSelectCeo = useCallback(() => setPageMode('ceo'), []);
 
-  // --- 핫이슈 다이제스트(경영진 보고용 Top 기사 추천) ---
-  const [digestTopics, setDigestTopics] = useState([]);
-  const [digestLoading, setDigestLoading] = useState(false);
-  const [digestError, setDigestError] = useState('');
+  // --- CEO Report (구글 시트 "CEO 보고" 탭, 매일 07:30 Claude가 선정) ---
+  const [ceoReports, setCeoReports] = useState([]);
+  const [ceoSheetUrl, setCeoSheetUrl] = useState('');
+  const [ceoDate, setCeoDate] = useState(null);
+  const [ceoLoading, setCeoLoading] = useState(false);
+  const [ceoError, setCeoError] = useState('');
 
-  const loadDigest = useCallback(async () => {
-    setDigestLoading(true);
-    setDigestError('');
+  const loadCeoReport = useCallback(async ({ force = false } = {}) => {
+    setCeoLoading(true);
+    setCeoError('');
     try {
-      const data = await getHotDigest({ hours: DIGEST_WINDOW_HOURS });
-      setDigestTopics(data.topics || []);
+      const data = await getCeoReport({ days: CEO_REPORT_DAYS, force });
+      setCeoReports(data.reports || []);
+      setCeoSheetUrl(data.spreadsheetUrl || '');
+      setCeoDate((prev) => (data.reports || []).some((r) => r.date === prev) ? prev : data.reports?.[0]?.date ?? null);
     } catch (err) {
-      setDigestError(err.message || '핫이슈를 불러오지 못했습니다.');
+      setCeoError(err.message || 'CEO Report를 불러오지 못했습니다.');
     } finally {
-      setDigestLoading(false);
+      setCeoLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (pageMode !== 'digest') return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 핫이슈 탭 진입 시 조회
-    loadDigest();
-  }, [pageMode, loadDigest]);
-
-  const updateDigestArticleInState = useCallback((articleId, patch) => {
-    setDigestTopics((prev) =>
-      prev.map((topic) => ({
-        ...topic,
-        clusters: topic.clusters.map((cluster) => {
-          const updateIfMatch = (a) => (a.articleId === articleId ? { ...a, ...patch } : a);
-          return {
-            ...cluster,
-            primaryArticle: updateIfMatch(cluster.primaryArticle),
-            relatedArticles: cluster.relatedArticles.map(updateIfMatch),
-          };
-        }),
-      }))
-    );
-  }, []);
-
-  // 실제 API 호출과 실패 시 롤백은 브라우즈 화면과 동일한 핸들러에 맡기고,
-  // 여기서는 다이제스트 화면 자체의 표시 상태만 같이 낙관적으로 갱신한다.
-  const handleDigestToggleRead = useCallback(
-    (article) => {
-      updateDigestArticleInState(article.articleId, { isRead: true });
-      return handleToggleRead(article);
-    },
-    [handleToggleRead, updateDigestArticleInState]
-  );
-
-  const handleDigestToggleBookmark = useCallback(
-    (article) => {
-      updateDigestArticleInState(article.articleId, { isBookmarked: !article.isBookmarked });
-      return handleToggleBookmark(article);
-    },
-    [handleToggleBookmark, updateDigestArticleInState]
-  );
-
-  const handleDigestTogglePick = useCallback(
-    (article) => {
-      updateDigestArticleInState(article.articleId, { isPicked: !article.isPicked });
-      return handleTogglePick(article);
-    },
-    [handleTogglePick, updateDigestArticleInState]
-  );
+    if (pageMode !== 'ceo') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- CEO Report 탭 진입 시 조회
+    loadCeoReport();
+  }, [pageMode, loadCeoReport]);
 
   // --- 선택(체크박스) & 일괄 읽음/읽지 않음 처리 ---
   const handleToggleSelect = useCallback((cluster) => {
@@ -555,7 +520,7 @@ export default function Home() {
         onClose={() => setSidebarOpen(false)}
         pageMode={pageMode}
         onSelectToday={() => setPageMode('today')}
-        onSelectDigest={handleSelectDigest}
+        onSelectCeo={isAdmin ? handleSelectCeo : undefined}
         pickedCount={pickedCount}
       />
 
@@ -570,14 +535,14 @@ export default function Home() {
               ☰
             </button>
             <h2 className="font-(family-name:--font-display) text-2xl font-bold truncate">
-              {pageMode === 'today' ? 'Today News' : pageMode === 'digest' ? '🔥 핫이슈 Top' : scopeLabel}
+              {pageMode === 'today' ? 'Today News' : pageMode === 'ceo' ? 'CEO Report' : scopeLabel}
             </h2>
           </div>
           <span className="shrink-0 font-(family-name:--font-mono) text-xs text-(--color-ink-faint)">
             {pageMode === 'today'
               ? `스크랩 ${pickedCount}건`
-              : pageMode === 'digest'
-                ? `${digestTopics.reduce((sum, t) => sum + t.clusters.length, 0)}건 추천`
+              : pageMode === 'ceo'
+                ? `${(ceoReports.find((r) => r.date === ceoDate) || ceoReports[0])?.items.length ?? 0}건`
                 : `${visibleClusters.length}건 표시 중`}
           </span>
         </header>
@@ -595,16 +560,15 @@ export default function Home() {
             onRemovePick={handleRemovePickById}
             onReorderPick={handleReorderPick}
           />
-        ) : pageMode === 'digest' ? (
-          <HotDigest
-            topics={digestTopics}
-            loading={digestLoading}
-            error={digestError}
-            windowHours={DIGEST_WINDOW_HOURS}
-            onRefresh={loadDigest}
-            onToggleRead={handleDigestToggleRead}
-            onToggleBookmark={handleDigestToggleBookmark}
-            onTogglePick={handleDigestTogglePick}
+        ) : pageMode === 'ceo' ? (
+          <CeoReport
+            reports={ceoReports}
+            spreadsheetUrl={ceoSheetUrl}
+            selectedDate={ceoDate}
+            onSelectDate={setCeoDate}
+            loading={ceoLoading}
+            error={ceoError}
+            onRefresh={() => loadCeoReport({ force: true })}
           />
         ) : (
         <>
