@@ -13,6 +13,7 @@ const CATEGORY_ORDER = [
   '삼성 보안',
   'LG전자 스마트홈·IoT·HVAC',
   '스마트홈·IoT',
+  '클라우드·AI 플랫폼',
 ];
 
 /** 한 날짜의 기사들을 분류별로 묶기 (분류 안에서는 순위순) */
@@ -36,6 +37,22 @@ function formatDateLabel(date) {
   const [y, m, d] = date.split('-').map(Number);
   const day = ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
   return `${m}/${d} (${day})`;
+}
+
+/**
+ * 시트 H열. 2026-12-04부터는 '전략적 시사점: …' / '벤치마킹 포인트: …'로 시작하고,
+ * 그 전 행은 말머리 없는 '선정 이유'다.
+ */
+function ReasonLine({ text }) {
+  const m = text.match(/^(전략적 시사점|벤치마킹 포인트)\s*[:：]\s*/);
+  const label = m ? m[1] : '선정 이유';
+  const body = m ? text.slice(m[0].length) : text;
+  return (
+    <p className="mt-2 text-sm leading-relaxed text-(--color-ink-soft)">
+      <span className="font-semibold text-(--color-ink)">{label} </span>
+      {body}
+    </p>
+  );
 }
 
 function ReportItem({ item }) {
@@ -75,12 +92,7 @@ function ReportItem({ item }) {
           )}
 
           {item.summary && <p className="mt-2 text-sm leading-relaxed text-(--color-ink)">{item.summary}</p>}
-          {item.reason && (
-            <p className="mt-2 text-sm leading-relaxed text-(--color-ink-soft)">
-              <span className="font-semibold text-(--color-ink)">선정 이유 </span>
-              {item.reason}
-            </p>
-          )}
+          {item.reason && <ReasonLine text={item.reason} />}
         </div>
       </div>
     </article>
