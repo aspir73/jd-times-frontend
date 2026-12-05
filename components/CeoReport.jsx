@@ -94,7 +94,8 @@ function ReportItem({ item }) {
             <p className="font-(family-name:--font-display) text-[17px] font-semibold leading-snug">{item.title}</p>
           )}
 
-          {item.summary && <p className="mt-2 text-sm leading-relaxed text-(--color-ink)">{item.summary}</p>}
+          {/* 2026-12-06부터 핵심 내용은 줄바꿈으로 나눈 2줄 요약 → 줄바꿈을 그대로 보여준다 */}
+          {item.summary && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-(--color-ink)">{item.summary}</p>}
           {item.reason && <ReasonLine text={item.reason} />}
         </div>
       </div>
