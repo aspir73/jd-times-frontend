@@ -1,16 +1,18 @@
 'use client';
 
 /**
- * Today News 대시보드 — Today News 화면 맨 위.
- * 데이터: GET /api/admin/today-dashboard (구글 시트 "Today 대시보드" 탭의 가장 최근 회차).
- * 하루 3번(07:30·12:00·16:30 KST) Claude 예약 작업이 지난 12시간 수집 기사로 만든다.
- * 만드는 순서는 ③ 주요 뉴스 → ② 오늘의 뉴스(③에서 Top10) → ① 뉴스 요약(②를 5줄 이내로)이고, 보여 주는 순서는 ①②③.
- * 화면 제목(2026-12-06 사용자 선택 A안): ① 핵심 브리핑 · ② 꼭 볼 기사 Top 10 · ③ 분야별 뉴스(Top 10 기사엔 표시).
+ * Today News 대시보드 — Today News 화면 맨 위 (2026-12-06 사용자 선택 '시안 1 · 브리핑 흐름').
+ * 데이터: GET /api/admin/today-dashboard → { run(가장 최근 회차), runs(최근 회차들, 최신순) }
+ *   (구글 시트 "Today 대시보드" 탭, 하루 3번 07:30·12:00·16:30 KST Claude 예약 작업이 만든다)
+ * 만드는 순서는 주요 뉴스 → 오늘의 뉴스(Top10) → 뉴스 요약이고, 보여 주는 순서는
+ *   회차 탭 → 핵심 브리핑(어두운 박스) → 꼭 볼 기사 Top 10(1위 큰 카드 · 2~3위 카드 · 4~10위 목록)
+ *   → 분야별 뉴스(분야마다 접기/펴기, Top 10 기사엔 순위 표시) → 내 스크랩.
  * 시트 '섹션' 값('요약'·'오늘의 뉴스'·'주요 뉴스')은 내부 키라 그대로 둔다.
  */
+import { useMemo, useState } from 'react';
 import { safeHref } from '@/lib/safeLink';
 
-// 주요 뉴스 분류 순서 (사용자 지정, 2026-12-06)
+// 분야 순서 (사용자 지정, 2026-12-06)
 const CATEGORY_ORDER = [
   '스마트홈·홈AI',
   '삼성전자',
@@ -21,14 +23,18 @@ const CATEGORY_ORDER = [
   '반도체·투자·업계 동향',
 ];
 
-function groupSections(items) {
-  const groups = new Map(CATEGORY_ORDER.map((c) => [c, []]));
-  for (const item of items) {
-    const key = item.category || '기타';
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
-  }
-  return [...groups.entries()].filter(([, list]) => list.length > 0);
+// 하루 생성 회차. 예약 작업은 정각보다 몇 분 늦게 끝나므로 시각 구간으로 회차를 정한다.
+const SLOTS = [
+  { label: '07:30', start: 0, end: 10 * 60 },
+  { label: '12:00', start: 10 * 60, end: 14 * 60 + 30 },
+  { label: '16:30', start: 14 * 60 + 30, end: 24 * 60 },
+];
+const SLOT_START = { '07:30': 7 * 60 + 30, '12:00': 12 * 60, '16:30': 16 * 60 + 30 };
+
+/** '2026-12-07 07:30' → { date: '2026-12-07', minutes: 450 } */
+function parseKst(value) {
+  const m = /^(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})/.exec(value || '');
+  return m ? { date: m[1], minutes: Number(m[2]) * 60 + Number(m[3]) } : null;
 }
 
 /** '2026-12-07 07:30' → '12/7 07:30' */
@@ -37,13 +43,30 @@ function shortDateTime(value) {
   return m ? `${Number(m[2])}/${Number(m[3])} ${m[4]}` : value || '';
 }
 
+/** '2026-12-07' → '12/7 (월)' */
+function dayLabel(date) {
+  const [y, mo, d] = date.split('-').map(Number);
+  const wd = ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
+  return `${mo}/${d} (${wd})`;
+}
+
+/** 지금 한국 날짜·분 */
+function nowKst() {
+  const t = new Date(Date.now() + 9 * 3600 * 1000);
+  return { date: t.toISOString().slice(0, 10), minutes: t.getUTCHours() * 60 + t.getUTCMinutes() };
+}
+
+function itemKey(item) {
+  return item.articleId || item.link || item.title;
+}
+
 function Meta({ source, publishedAt }) {
   const parts = [source, shortDateTime(publishedAt)].filter(Boolean);
   if (!parts.length) return null;
-  return <p className="mt-1 text-xs text-(--color-ink-faint)">{parts.join(' · ')}</p>;
+  return <p className="mt-1.5 text-xs text-(--color-ink-soft)">{parts.join(' · ')}</p>;
 }
 
-function ArticleTitle({ item, className }) {
+function ArticleLink({ item, className }) {
   const href = safeHref(item.link);
   return href ? (
     <a
@@ -59,43 +82,225 @@ function ArticleTitle({ item, className }) {
   );
 }
 
-/** 오늘의 뉴스(Top 10)에 나온 기사인지 — 분야별 뉴스에서 'Top 10' 표시용 (기사ID, 없으면 링크·제목으로) */
-function topKey(item) {
-  return item.articleId || item.link || item.title;
+function Summary({ text, className = '' }) {
+  if (!text) return null;
+  return <p className={`whitespace-pre-line leading-relaxed ${className}`}>{text}</p>;
+}
+
+function Rank({ n, size }) {
+  return (
+    <span
+      className={`shrink-0 text-center font-(family-name:--font-display) font-bold leading-none text-(--color-stamp-red) ${size}`}
+    >
+      {n}
+    </span>
+  );
 }
 
 function SectionHeading({ title, note }) {
   return (
-    <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-(--color-rule) pb-1.5">
-      <h2 className="font-(family-name:--font-display) text-lg font-bold text-(--color-ink)">{title}</h2>
-      {note && <span className="text-xs text-(--color-ink-faint)">{note}</span>}
+    <div className="mb-3.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-b border-(--color-rule) pb-2">
+      <h2 className="font-(family-name:--font-display) text-xl font-bold text-(--color-ink)">{title}</h2>
+      {note && <span className="text-xs text-(--color-ink-soft)">{note}</span>}
+    </div>
+  );
+}
+
+/** 회차 탭: 보고 있는 날의 07:30·12:00·16:30 */
+function RunTabs({ runs, selected, onSelect }) {
+  const day = parseKst(selected.generatedAt)?.date;
+  if (!day) return null;
+  const now = nowKst();
+  const slots = SLOTS.map((slot) => {
+    const run = runs.find((r) => {
+      const p = parseKst(r.generatedAt);
+      return p && p.date === day && p.minutes >= slot.start && p.minutes < slot.end;
+    });
+    const upcoming = !run && (day > now.date || (day === now.date && now.minutes < SLOT_START[slot.label] + 15));
+    return { ...slot, run, upcoming };
+  });
+  return (
+    <nav className="flex flex-wrap gap-1.5" aria-label="생성 회차">
+      {slots.map(({ label, run, upcoming }) =>
+        run ? (
+          <button
+            key={label}
+            onClick={() => onSelect(run.generatedAt)}
+            aria-pressed={run.generatedAt === selected.generatedAt}
+            className={`min-h-9 rounded-full px-3.5 text-[13px] transition-colors cursor-pointer ${
+              run.generatedAt === selected.generatedAt
+                ? 'bg-(--color-ink) font-bold text-(--color-paper-raised)'
+                : 'border border-(--color-rule) text-(--color-ink-soft) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue)'
+            }`}
+          >
+            {label}
+          </button>
+        ) : (
+          <span
+            key={label}
+            className="inline-flex min-h-9 items-center rounded-full border border-dashed border-(--color-rule) px-3.5 text-[13px] text-(--color-ink-faint)"
+          >
+            {label} {upcoming ? '예정' : '없음'}
+          </span>
+        )
+      )}
+    </nav>
+  );
+}
+
+function TopTen({ top }) {
+  const [first, ...rest] = top;
+  const cards = rest.slice(0, 2);
+  const list = rest.slice(2);
+  return (
+    <div className="space-y-3.5">
+      {first && (
+        <article className="flex gap-4 rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-5 py-4">
+          <Rank n={1} size="w-7 text-3xl" />
+          <div className="min-w-0 flex-1">
+            <ArticleLink item={first} className="font-(family-name:--font-display) text-lg font-bold leading-snug" />
+            <Summary text={first.summary} className="mt-2 text-sm text-(--color-ink)" />
+            <Meta source={first.source} publishedAt={first.publishedAt} />
+          </div>
+        </article>
+      )}
+      {cards.length > 0 && (
+        <div className="grid gap-3.5 sm:grid-cols-2">
+          {cards.map((item, i) => (
+            <article
+              key={itemKey(item) || i}
+              className="flex gap-3 rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-4 py-3.5"
+            >
+              <Rank n={i + 2} size="w-6 text-2xl" />
+              <div className="min-w-0 flex-1">
+                <ArticleLink item={item} className="font-(family-name:--font-display) text-base font-bold leading-snug" />
+                <Summary text={item.summary} className="mt-1.5 text-[13px] text-(--color-ink)" />
+                <Meta source={item.source} publishedAt={item.publishedAt} />
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+      {list.length > 0 && (
+        <ol className="divide-y divide-(--color-rule) rounded-lg border border-(--color-rule) bg-(--color-paper-raised)">
+          {list.map((item, i) => (
+            <li key={itemKey(item) || i} className="flex gap-3.5 px-4 py-3.5">
+              <Rank n={i + 4} size="w-6 text-lg" />
+              <div className="min-w-0 flex-1">
+                <ArticleLink item={item} className="text-[15px] font-bold leading-snug" />
+                <Summary text={item.summary} className="mt-1 text-[13px] text-(--color-ink-soft)" />
+                <Meta source={item.source} publishedAt={item.publishedAt} />
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function CategorySections({ sections, topRank }) {
+  const groups = new Map(CATEGORY_ORDER.map((c) => [c, []]));
+  for (const item of sections) {
+    const key = item.category || '기타';
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(item);
+  }
+  const entries = [...groups.entries()];
+  const firstFilled = entries.find(([, list]) => list.length > 0)?.[0];
+
+  return (
+    <div className="space-y-2.5">
+      {entries.map(([category, list]) => {
+        if (!list.length) {
+          return (
+            <p
+              key={category}
+              className="rounded-lg border border-dashed border-(--color-rule) px-4 py-3 text-sm text-(--color-ink-soft)"
+            >
+              <span className="font-semibold">{category}</span> · 지난 12시간 새 기사 없음
+            </p>
+          );
+        }
+        const inTop = list.filter((item) => topRank.has(itemKey(item))).length;
+        return (
+          <details
+            key={category}
+            open={category === firstFilled}
+            className="group rounded-lg border border-(--color-rule) bg-(--color-paper-raised)"
+          >
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+              <span className="text-(--color-ink-faint) transition-transform group-open:rotate-90" aria-hidden>
+                ▸
+              </span>
+              <span className="font-semibold text-(--color-wire-blue)">{category}</span>
+              <span className="font-(family-name:--font-mono) text-xs text-(--color-ink-soft)">
+                {list.length}건{inTop > 0 ? ` · Top 10 ${inTop}건` : ''}
+              </span>
+            </summary>
+            <ul className="space-y-3 px-4 pb-4">
+              {list.map((item, i) => {
+                const rank = topRank.get(itemKey(item));
+                return (
+                  <li key={itemKey(item) || i}>
+                    {rank && (
+                      <span className="mr-1.5 inline-block rounded-sm border border-(--color-stamp-red)/60 px-1 align-[2px] font-(family-name:--font-mono) text-[10px] leading-4 text-(--color-stamp-red)">
+                        Top {rank}
+                      </span>
+                    )}
+                    <ArticleLink item={item} className="text-[15px] font-medium leading-snug" />
+                    {item.summary && <p className="mt-0.5 text-sm text-(--color-ink-soft)">{item.summary}</p>}
+                    <Meta source={item.source} publishedAt={item.publishedAt} />
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
+        );
+      })}
     </div>
   );
 }
 
 export default function TodayDashboard({ data, loading, error, onRefresh }) {
-  const run = data?.run;
-  const topKeys = new Set((run?.top || []).map(topKey).filter(Boolean));
-  const asOf = run ? `${shortDateTime(run.generatedAt)} 기준 지난 12시간` : '';
+  const runs = useMemo(() => data?.runs || (data?.run ? [data.run] : []), [data]);
+  const [picked, setPicked] = useState(null);
+  const run = runs.find((r) => r.generatedAt === picked) || runs[0] || null;
+  const isLatest = run && run === runs[0];
+
+  const topRank = useMemo(() => new Map((run?.top || []).map((item, i) => [itemKey(item), i + 1])), [run]);
+  const day = parseKst(run?.generatedAt)?.date;
 
   return (
-    <section className="px-4 sm:px-6 pt-5 pb-2 max-w-3xl space-y-7" aria-label="Today News 대시보드">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-(--color-ink-soft)">
-          {run
-            ? `${shortDateTime(run.generatedAt)} 업데이트 · 하루 3번(07:30·12:00·16:30)`
-            : '하루 3번(07:30·12:00·16:30) 지난 12시간 수집 기사로 만듭니다.'}
-        </p>
-        <button
-          onClick={onRefresh}
-          disabled={loading}
-          className="rounded border border-(--color-rule) px-3 py-1 text-xs font-medium text-(--color-ink) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) transition-colors cursor-pointer disabled:opacity-50"
-        >
-          새로고침
-        </button>
+    <section className="px-4 sm:px-6 pt-5 pb-2 max-w-3xl space-y-8" aria-label="Today News 대시보드">
+      <div className="space-y-2.5 border-b-2 border-(--color-ink) pb-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          {run ? (
+            <RunTabs runs={runs} selected={run} onSelect={setPicked} />
+          ) : (
+            <p className="text-sm text-(--color-ink-soft)">하루 3번(07:30·12:00·16:30) 지난 12시간 수집 기사로 만듭니다.</p>
+          )}
+          <button
+            onClick={() => {
+              setPicked(null);
+              onRefresh();
+            }}
+            disabled={loading}
+            className="min-h-9 rounded border border-(--color-rule) px-3 text-xs font-medium text-(--color-ink) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) transition-colors cursor-pointer disabled:opacity-50"
+          >
+            새로고침
+          </button>
+        </div>
+        {run && (
+          <p className="font-(family-name:--font-mono) text-xs text-(--color-ink-soft)">
+            {day && dayLabel(day)} {shortDateTime(run.generatedAt).split(' ')[1]} 생성 · 지난 12시간 수집 기사 기준
+            {run.sections.length > 0 && ` · 분야별 ${run.sections.length}건 중 Top ${run.top.length}`}
+            {!isLatest && ' · 지난 회차 보는 중'}
+          </p>
+        )}
       </div>
 
-      {loading && !run && <p className="text-sm text-(--color-ink-soft) py-6 text-center">대시보드 불러오는 중…</p>}
+      {loading && !run && <p className="py-6 text-center text-sm text-(--color-ink-soft)">대시보드 불러오는 중…</p>}
 
       {!loading && error && (
         <div className="rounded border border-(--color-stamp-red)/40 bg-(--color-stamp-red)/5 px-4 py-3 text-sm text-(--color-stamp-red)">
@@ -104,7 +309,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
       )}
 
       {!loading && !error && !run && (
-        <p className="rounded border border-dashed border-(--color-rule) px-4 py-5 text-sm text-(--color-ink-soft) text-center">
+        <p className="rounded border border-dashed border-(--color-rule) px-4 py-5 text-center text-sm text-(--color-ink-soft)">
           아직 만들어진 대시보드가 없습니다. 다음 생성 시각(07:30·12:00·16:30)에 채워집니다.
         </p>
       )}
@@ -112,83 +317,40 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
       {run && (
         <>
           {run.summary.length > 0 && (
-            <div>
-              <SectionHeading title="핵심 브리핑" note={`지난 12시간 흐름 ${run.summary.length}줄`} />
-              <ul className="space-y-1.5 rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-4 py-3.5">
+            <div className="rounded-xl bg-(--color-ink) px-5 py-5 sm:px-6 text-(--color-paper-raised)">
+              <div className="mb-3 flex flex-wrap items-baseline gap-x-2.5">
+                <h2 className="font-(family-name:--font-display) text-xl font-bold">핵심 브리핑</h2>
+                <span className="text-xs text-(--color-rule)">지난 12시간 흐름 {run.summary.length}줄</span>
+              </div>
+              <ol className="list-decimal space-y-2 pl-5 text-[15px] leading-relaxed marker:text-(--color-ink-faint)">
                 {run.summary.map((line, i) => (
-                  <li key={i} className="flex gap-2 text-[15px] leading-relaxed text-(--color-ink)">
-                    <span className="text-(--color-ink-faint)" aria-hidden>•</span>
-                    <span>{line}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {run.top.length > 0 && (
-            <div>
-              <SectionHeading title={`꼭 볼 기사 Top ${run.top.length}`} note={asOf} />
-              <ol className="space-y-3">
-                {run.top.map((item, i) => (
-                  <li
-                    key={item.articleId || i}
-                    className="flex gap-3 rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-4 py-3.5"
-                  >
-                    <span className="shrink-0 w-6 text-center font-(family-name:--font-display) text-xl font-bold leading-none text-(--color-stamp-red)">
-                      {i + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <ArticleTitle
-                        item={item}
-                        className="font-(family-name:--font-display) text-[16px] font-semibold leading-snug"
-                      />
-                      {item.summary && (
-                        <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-(--color-ink-soft)">
-                          {item.summary}
-                        </p>
-                      )}
-                      <Meta source={item.source} publishedAt={item.publishedAt} />
-                    </div>
-                  </li>
+                  <li key={i}>{line}</li>
                 ))}
               </ol>
             </div>
           )}
 
+          {run.top.length > 0 && (
+            <div>
+              <SectionHeading
+                title={`꼭 볼 기사 Top ${run.top.length}`}
+                note={`${shortDateTime(run.generatedAt)} 기준 지난 12시간`}
+              />
+              <TopTen top={run.top} />
+            </div>
+          )}
+
           {run.sections.length > 0 && (
             <div>
-              <SectionHeading title="분야별 뉴스" note={`${CATEGORY_ORDER.length}개 분야 · 분야별 최대 5건`} />
-              <div className="space-y-5">
-                {groupSections(run.sections).map(([category, list]) => (
-                  <div key={category}>
-                    <h3 className="mb-1.5 flex items-baseline gap-2">
-                      <span className="text-sm font-semibold text-(--color-wire-blue)">{category}</span>
-                      <span className="font-(family-name:--font-mono) text-[11px] text-(--color-ink-faint)">{list.length}건</span>
-                    </h3>
-                    <ul className="divide-y divide-(--color-rule) rounded-lg border border-(--color-rule) bg-(--color-paper-raised)">
-                      {list.map((item, i) => (
-                        <li key={item.articleId || i} className="px-4 py-2.5">
-                          {topKeys.has(topKey(item)) && (
-                            <span className="mr-1.5 inline-block rounded-sm border border-(--color-stamp-red)/50 px-1 align-[2px] font-(family-name:--font-mono) text-[10px] leading-4 text-(--color-stamp-red)">
-                              Top 10
-                            </span>
-                          )}
-                          <ArticleTitle item={item} className="text-[15px] font-medium leading-snug" />
-                          {item.summary && <p className="mt-0.5 text-sm text-(--color-ink-soft)">{item.summary}</p>}
-                          <Meta source={item.source} publishedAt={item.publishedAt} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
+              <SectionHeading title="분야별 뉴스" note={`${CATEGORY_ORDER.length}개 분야 · 분야별 최대 5건 · 눌러서 펼치기`} />
+              <CategorySections sections={run.sections} topRank={topRank} />
             </div>
           )}
         </>
       )}
 
-      <div className="border-t-2 border-(--color-ink)/80 pt-2">
-        <p className="text-xs font-semibold text-(--color-ink-soft)">내 스크랩</p>
+      <div className="border-t-2 border-(--color-ink) pt-3">
+        <h2 className="font-(family-name:--font-display) text-lg font-bold text-(--color-ink)">내 스크랩</h2>
       </div>
     </section>
   );
