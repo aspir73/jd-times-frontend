@@ -5,6 +5,8 @@
  * 데이터: GET /api/admin/today-dashboard (구글 시트 "Today 대시보드" 탭의 가장 최근 회차).
  * 하루 3번(07:30·12:00·16:30 KST) Claude 예약 작업이 지난 12시간 수집 기사로 만든다.
  * 만드는 순서는 ③ 주요 뉴스 → ② 오늘의 뉴스(③에서 Top10) → ① 뉴스 요약(②를 5줄 이내로)이고, 보여 주는 순서는 ①②③.
+ * 화면 제목(2026-12-06 사용자 선택 A안): ① 핵심 브리핑 · ② 꼭 볼 기사 Top 10 · ③ 분야별 뉴스(Top 10 기사엔 표시).
+ * 시트 '섹션' 값('요약'·'오늘의 뉴스'·'주요 뉴스')은 내부 키라 그대로 둔다.
  */
 import { safeHref } from '@/lib/safeLink';
 
@@ -57,12 +59,15 @@ function ArticleTitle({ item, className }) {
   );
 }
 
-function SectionHeading({ no, title, note }) {
+/** 오늘의 뉴스(Top 10)에 나온 기사인지 — 분야별 뉴스에서 'Top 10' 표시용 (기사ID, 없으면 링크·제목으로) */
+function topKey(item) {
+  return item.articleId || item.link || item.title;
+}
+
+function SectionHeading({ title, note }) {
   return (
     <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b border-(--color-rule) pb-1.5">
-      <h2 className="font-(family-name:--font-display) text-lg font-bold text-(--color-ink)">
-        <span className="text-(--color-stamp-red)">{no}</span> {title}
-      </h2>
+      <h2 className="font-(family-name:--font-display) text-lg font-bold text-(--color-ink)">{title}</h2>
       {note && <span className="text-xs text-(--color-ink-faint)">{note}</span>}
     </div>
   );
@@ -70,13 +75,15 @@ function SectionHeading({ no, title, note }) {
 
 export default function TodayDashboard({ data, loading, error, onRefresh }) {
   const run = data?.run;
+  const topKeys = new Set((run?.top || []).map(topKey).filter(Boolean));
+  const asOf = run ? `${shortDateTime(run.generatedAt)} 기준 지난 12시간` : '';
 
   return (
     <section className="px-4 sm:px-6 pt-5 pb-2 max-w-3xl space-y-7" aria-label="Today News 대시보드">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-(--color-ink-soft)">
           {run
-            ? `${shortDateTime(run.generatedAt)} 업데이트 · 지난 12시간 수집 기사 기준`
+            ? `${shortDateTime(run.generatedAt)} 업데이트 · 하루 3번(07:30·12:00·16:30)`
             : '하루 3번(07:30·12:00·16:30) 지난 12시간 수집 기사로 만듭니다.'}
         </p>
         <button
@@ -106,7 +113,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
         <>
           {run.summary.length > 0 && (
             <div>
-              <SectionHeading no="①" title="뉴스 요약" />
+              <SectionHeading title="핵심 브리핑" note={`지난 12시간 흐름 ${run.summary.length}줄`} />
               <ul className="space-y-1.5 rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-4 py-3.5">
                 {run.summary.map((line, i) => (
                   <li key={i} className="flex gap-2 text-[15px] leading-relaxed text-(--color-ink)">
@@ -120,7 +127,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
 
           {run.top.length > 0 && (
             <div>
-              <SectionHeading no="②" title="오늘의 뉴스" note={`Top ${run.top.length}`} />
+              <SectionHeading title={`꼭 볼 기사 Top ${run.top.length}`} note={asOf} />
               <ol className="space-y-3">
                 {run.top.map((item, i) => (
                   <li
@@ -150,7 +157,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
 
           {run.sections.length > 0 && (
             <div>
-              <SectionHeading no="③" title="주요 뉴스" note="분류별 5건 이내" />
+              <SectionHeading title="분야별 뉴스" note={`${CATEGORY_ORDER.length}개 분야 · 분야별 최대 5건`} />
               <div className="space-y-5">
                 {groupSections(run.sections).map(([category, list]) => (
                   <div key={category}>
@@ -161,6 +168,11 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
                     <ul className="divide-y divide-(--color-rule) rounded-lg border border-(--color-rule) bg-(--color-paper-raised)">
                       {list.map((item, i) => (
                         <li key={item.articleId || i} className="px-4 py-2.5">
+                          {topKeys.has(topKey(item)) && (
+                            <span className="mr-1.5 inline-block rounded-sm border border-(--color-stamp-red)/50 px-1 align-[2px] font-(family-name:--font-mono) text-[10px] leading-4 text-(--color-stamp-red)">
+                              Top 10
+                            </span>
+                          )}
                           <ArticleTitle item={item} className="text-[15px] font-medium leading-snug" />
                           {item.summary && <p className="mt-0.5 text-sm text-(--color-ink-soft)">{item.summary}</p>}
                           <Meta source={item.source} publishedAt={item.publishedAt} />
