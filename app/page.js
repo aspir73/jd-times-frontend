@@ -29,7 +29,7 @@ import {
   getPicks,
 } from '@/lib/api';
 
-const CEO_REPORT_DAYS = 14; // CEO Report 화면에서 보여줄 최근 보고일 수
+const CEO_REPORT_DAYS = 14; // Top 10 전략 인사이트 화면에서 보여줄 최근 날짜 수
 
 const VIEW_MODE_KEY = 'jdtimes:viewMode';
 const DEFAULT_FILTER = 'UNREAD'; // 기본 탭: 첫 진입 & "전체 새로고침" 시
@@ -54,7 +54,7 @@ export default function Home() {
   // 앱 첫 화면은 Today News (사용자 요청, 2026-12-06). 피드 기사(loadData)는 뒤에서 함께 불러 둔다.
   const [pageMode, setPageMode] = useState('today'); // 'browse' | 'today' | 'ceo'
   const { user } = useAuth() || {};
-  const isAdmin = user?.role === 'admin'; // CEO Report는 어드민만
+  const isAdmin = user?.role === 'admin'; // Top 10 전략 인사이트는 어드민만
   // 처음 진입할 때도, "전체 새로고침" 후에도 안 읽은 기사부터 보이도록 기본 탭은 "읽지 않음"
   const [activeFilter, setActiveFilter] = useState(DEFAULT_FILTER);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -382,9 +382,8 @@ export default function Home() {
 
   const handleSelectCeo = useCallback(() => setPageMode('ceo'), []);
 
-  // --- CEO Report (구글 시트 "CEO 보고" 탭, 매일 07:30 Claude가 선정) ---
+  // --- Top 10 전략 인사이트 (구글 시트 "CEO 보고" 탭, 하루 3번 대시보드 회차마다 Claude가 작성) ---
   const [ceoReports, setCeoReports] = useState([]);
-  const [ceoSheetUrl, setCeoSheetUrl] = useState('');
   const [ceoDate, setCeoDate] = useState(null);
   const [ceoLoading, setCeoLoading] = useState(false);
   const [ceoError, setCeoError] = useState('');
@@ -395,10 +394,9 @@ export default function Home() {
     try {
       const data = await getCeoReport({ days: CEO_REPORT_DAYS, force });
       setCeoReports(data.reports || []);
-      setCeoSheetUrl(data.spreadsheetUrl || '');
       setCeoDate((prev) => (data.reports || []).some((r) => r.date === prev) ? prev : data.reports?.[0]?.date ?? null);
     } catch (err) {
-      setCeoError(err.message || 'CEO Report를 불러오지 못했습니다.');
+      setCeoError(err.message || 'Top 10 전략 인사이트를 불러오지 못했습니다.');
     } finally {
       setCeoLoading(false);
     }
@@ -406,7 +404,7 @@ export default function Home() {
 
   useEffect(() => {
     if (pageMode !== 'ceo') return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- CEO Report 탭 진입 시 조회
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 인사이트 탭 진입 시 조회
     loadCeoReport();
   }, [pageMode, loadCeoReport]);
 
@@ -568,14 +566,14 @@ export default function Home() {
               ☰
             </button>
             <h2 className="font-(family-name:--font-display) text-2xl font-bold truncate">
-              {pageMode === 'today' ? 'Today News' : pageMode === 'ceo' ? 'CEO Report' : scopeLabel}
+              {pageMode === 'today' ? 'Today News' : pageMode === 'ceo' ? 'Top 10 전략 인사이트' : scopeLabel}
             </h2>
           </div>
           <span className="shrink-0 font-(family-name:--font-mono) text-xs text-(--color-ink-faint)">
             {pageMode === 'today'
               ? `스크랩 ${pickedCount}건`
               : pageMode === 'ceo'
-                ? `${(ceoReports.find((r) => r.date === ceoDate) || ceoReports[0])?.items.length ?? 0}건`
+                ? ''
                 : `${visibleClusters.length}건 표시 중`}
           </span>
         </header>
@@ -606,7 +604,6 @@ export default function Home() {
         ) : pageMode === 'ceo' ? (
           <CeoReport
             reports={ceoReports}
-            spreadsheetUrl={ceoSheetUrl}
             selectedDate={ceoDate}
             onSelectDate={setCeoDate}
             loading={ceoLoading}

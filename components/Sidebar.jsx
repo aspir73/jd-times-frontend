@@ -101,7 +101,7 @@ export default function Sidebar({
                 : 'text-(--color-ink) hover:bg-(--color-rule)/60',
             ].join(' ')}
           >
-            <span>CEO Report</span>
+            <span>Top 10 전략 인사이트</span>
           </button>
         )}
 

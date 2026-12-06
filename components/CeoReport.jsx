@@ -1,47 +1,46 @@
 'use client';
 
+import { useState } from 'react';
+
 /**
- * CEO Report 화면 — 매일 07:00 Claude 예약 작업이 구글 시트 "CEO 보고" 탭에 기록한 선정 기사를 보여준다.
+ * Top 10 전략 인사이트 화면 (2026-12-07, 예전 "CEO Report").
+ * 하루 3번(07:00·12:00·16:30) Today 대시보드 예약 작업이 그 회차 "꼭 볼 기사 Top 10"을 그대로 가져와
+ * 기사별 3줄 개조식 요약 + 삼성전자 관점의 전략적 시사점을 구글 시트 "CEO 보고" 탭에 쓴다
+ * (분류 열 = '회차 HH:mm', 순위 = Top 10 순위). 분류로 묶지 않고 Top 10 순위대로 보여준다.
+ * 12/7 이전의 옛 CEO 보고 행(분류 열이 기사 분류)은 '이전 CEO 보고' 탭 하나로 순위순 표시.
  * 데이터: GET /api/admin/ceo-report (백엔드가 Apps Script로 시트를 읽어 10분 캐시)
  */
 
-// CEO 선정 작업이 쓰는 분류 순서 (이 순서대로 섹션을 보여주고, 목록에 없는 분류는 뒤에 붙인다)
-const CATEGORY_ORDER = [
-  // 2026-12-07부터 쓰는 7개 분류 (사용자 지정 순서: 홈AI → 삼성 → LG → 보안 → 빅테크 → 업계)
-  '스마트홈·홈AI',
-  '삼성전자',
-  'LG전자',
-  'AI·암호 보안',
-  '보안사고·정책',
-  '빅테크·클라우드·AI',
-  '반도체·투자·업계 동향',
-  // 12/6 이전 보고분 (시트의 지난 행은 예전 분류 이름 그대로 둔다)
-  'AI 보안',
-  '보안사고',
-  '정책·규제',
-  '삼성 보안',
-  '삼성전자 사업·전략', // 2026-12-05 신설
-  'LG전자 스마트홈·IoT·HVAC',
-  '스마트홈·IoT',
-  '클라우드·AI 플랫폼', // 12/4 이전 보고분
-  '업계 동향',
-];
+const RUN_PREFIX = /^회차\s*(\d{1,2}):(\d{2})/;
+const LEGACY_KEY = 'legacy';
 
-/** 한 날짜의 기사들을 분류별로 묶기 (분류 안에서는 순위순) */
-function groupByCategory(items) {
-  const groups = new Map();
+/** 실제 생성 시각 → 회차 이름 (예약 작업은 몇 분 늦게 시작한다) */
+function slotLabel(h, m) {
+  const minutes = h * 60 + m;
+  if (minutes < 10 * 60) return '07:00';
+  if (minutes < 14 * 60) return '12:00';
+  return '16:30';
+}
+
+/** 한 날짜의 행을 회차별로 나눈다 → [{ key, label, time, items }] (시간순, 옛 보고는 맨 앞) */
+function splitRuns(items) {
+  const runs = new Map();
   for (const item of items) {
-    const key = item.category || '기타';
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(item);
+    const m = String(item.category || '').match(RUN_PREFIX);
+    const key = m ? `${m[1].padStart(2, '0')}:${m[2]}` : LEGACY_KEY;
+    if (!runs.has(key)) {
+      runs.set(key, {
+        key,
+        label: m ? `${slotLabel(Number(m[1]), Number(m[2]))} 회차` : '이전 CEO 보고',
+        time: m ? key : '',
+        items: [],
+      });
+    }
+    runs.get(key).items.push(item);
   }
-  const rank = (c) => {
-    const i = CATEGORY_ORDER.indexOf(c);
-    return i === -1 ? CATEGORY_ORDER.length : i;
-  };
-  return [...groups.entries()]
-    .sort((a, b) => rank(a[0]) - rank(b[0]))
-    .map(([category, list]) => [category, [...list].sort((a, b) => (a.rank || 99) - (b.rank || 99))]);
+  return [...runs.values()]
+    .sort((a, b) => (a.key === LEGACY_KEY ? -1 : b.key === LEGACY_KEY ? 1 : a.key.localeCompare(b.key)))
+    .map((r) => ({ ...r, items: [...r.items].sort((a, b) => (a.rank || 99) - (b.rank || 99)) }));
 }
 
 function formatDateLabel(date) {
@@ -50,23 +49,20 @@ function formatDateLabel(date) {
   return `${m}/${d} (${day})`;
 }
 
-/**
- * 시트 H열. 2026-12-04부터는 '전략적 시사점: …' / '벤치마킹 포인트: …'로 시작하고,
- * 그 전 행은 말머리 없는 '선정 이유'다.
- */
+/** 시트 H열: '전략적 시사점: …' (옛 행은 '벤치마킹 포인트: …' 또는 말머리 없는 선정 이유) */
 function ReasonLine({ text }) {
   const m = text.match(/^(전략적 시사점|벤치마킹 포인트)\s*[:：]\s*/);
   const label = m ? m[1] : '선정 이유';
   const body = m ? text.slice(m[0].length) : text;
   return (
-    <p className="mt-2 text-sm leading-relaxed text-(--color-ink-soft)">
-      <span className="font-semibold text-(--color-ink)">{label} </span>
-      {body}
-    </p>
+    <div className="mt-3 rounded-md border-l-2 border-(--color-wire-blue) bg-(--color-wire-blue)/5 px-3 py-2">
+      <p className="text-[11px] font-semibold text-(--color-wire-blue) mb-0.5">{label}</p>
+      <p className="text-sm leading-relaxed text-(--color-ink)">{body}</p>
+    </div>
   );
 }
 
-function ReportItem({ item }) {
+function InsightItem({ item }) {
   return (
     <article className="rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-4 py-4">
       <div className="flex items-start gap-3">
@@ -75,17 +71,14 @@ function ReportItem({ item }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
-            <span
-              className={[
-                'rounded border px-1.5 py-0.5 text-[11px]',
-                item.verified
-                  ? 'border-(--color-ink)/20 text-(--color-ink-soft)'
-                  : 'border-(--color-signal-amber)/50 bg-(--color-signal-amber)/10 text-(--color-signal-amber)',
-              ].join(' ')}
-              title={item.verified ? '기사 본문을 읽고 정리함' : '본문을 읽지 못해 제목·검색 결과 기준으로 정리함'}
-            >
-              {item.verified ? '원문 확인' : '원문 미확인'}
-            </span>
+            {!item.verified && (
+              <span
+                className="rounded border border-(--color-signal-amber)/50 bg-(--color-signal-amber)/10 px-1.5 py-0.5 text-[11px] text-(--color-signal-amber)"
+                title="본문을 읽지 못해 제목·다른 보도 기준으로 정리함"
+              >
+                원문 미확인
+              </span>
+            )}
             {item.source && <span className="text-xs text-(--color-ink-faint)">{item.source}</span>}
           </div>
 
@@ -102,8 +95,21 @@ function ReportItem({ item }) {
             <p className="font-(family-name:--font-display) text-[17px] font-semibold leading-snug">{item.title}</p>
           )}
 
-          {/* 2026-12-06부터 핵심 내용은 줄바꿈으로 나눈 2줄 요약 → 줄바꿈을 그대로 보여준다 */}
-          {item.summary && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-(--color-ink)">{item.summary}</p>}
+          {/* 핵심 내용: 셀 안 줄바꿈으로 나눈 3줄 이내 개조식 → 줄마다 점으로 */}
+          {item.summary && (
+            <ul className="mt-2 space-y-0.5 text-sm leading-relaxed text-(--color-ink)">
+              {item.summary
+                .split('\n')
+                .map((line) => line.replace(/^[\s·•\-–]+/, '').trim())
+                .filter(Boolean)
+                .map((line, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="text-(--color-ink-faint)">·</span>
+                    <span>{line}</span>
+                  </li>
+                ))}
+            </ul>
+          )}
           {item.reason && <ReasonLine text={item.reason} />}
         </div>
       </div>
@@ -111,50 +117,52 @@ function ReportItem({ item }) {
   );
 }
 
-export default function CeoReport({ reports, spreadsheetUrl, selectedDate, onSelectDate, loading, error, onRefresh }) {
+const pill = (active) =>
+  [
+    'shrink-0 rounded-full border px-3 py-1 text-xs cursor-pointer transition-colors',
+    active
+      ? 'border-(--color-ink) bg-(--color-ink) text-(--color-paper) font-semibold'
+      : 'border-(--color-rule) text-(--color-ink-soft) hover:border-(--color-ink)/40',
+  ].join(' ');
+
+export default function CeoReport({ reports, selectedDate, onSelectDate, loading, error, onRefresh }) {
   const current = reports.find((r) => r.date === selectedDate) || reports[0];
+  const runs = current ? splitRuns(current.items) : [];
+  // 선택한 회차는 날짜별로 기억하고, 없으면 그 날의 가장 최근 회차
+  const [runByDate, setRunByDate] = useState({});
+  const run = runs.find((r) => r.key === runByDate[current?.date]) || runs[runs.length - 1];
 
   return (
     <div className="px-4 sm:px-6 py-5 space-y-4 max-w-3xl">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-(--color-ink-soft)">
-          매일 07:00, 전날 발행 기사 중 CEO에게 보고할 만한 기사를 Claude가 원문을 읽고 골랐습니다.
-        </p>
-        <div className="flex shrink-0 gap-2">
-          {spreadsheetUrl && (
-            <a
-              href={spreadsheetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded border border-(--color-rule) px-3 py-1 text-xs font-medium text-(--color-ink) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) transition-colors"
-            >
-              시트 열기
-            </a>
-          )}
-          <button
-            onClick={onRefresh}
-            disabled={loading}
-            className="rounded border border-(--color-rule) px-3 py-1 text-xs font-medium text-(--color-ink) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) transition-colors cursor-pointer disabled:opacity-50"
-          >
-            새로고침
-          </button>
-        </div>
-      </div>
+      <p className="text-sm text-(--color-ink-soft)">
+        하루 3번(07:00·12:00·16:30) 꼭 볼 기사 Top 10을 순위대로 3줄 요약하고, 삼성전자 관점의 전략적 시사점을 정리합니다.
+      </p>
 
       {reports.length > 0 && (
         <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
           {reports.map((r) => (
+            <button key={r.date} onClick={() => onSelectDate(r.date)} className={pill(r.date === current?.date)}>
+              {formatDateLabel(r.date)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {runs.length > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto -mx-1 px-1">
+          {runs.map((r) => (
             <button
-              key={r.date}
-              onClick={() => onSelectDate(r.date)}
+              key={r.key}
+              onClick={() => setRunByDate((prev) => ({ ...prev, [current.date]: r.key }))}
               className={[
-                'shrink-0 rounded-full border px-3 py-1 text-xs cursor-pointer transition-colors',
-                r.date === current?.date
-                  ? 'border-(--color-ink) bg-(--color-ink) text-(--color-paper) font-semibold'
+                'shrink-0 rounded border px-2.5 py-1 text-xs cursor-pointer transition-colors',
+                r.key === run?.key
+                  ? 'border-(--color-wire-blue) bg-(--color-wire-blue)/10 text-(--color-wire-blue) font-semibold'
                   : 'border-(--color-rule) text-(--color-ink-soft) hover:border-(--color-ink)/40',
               ].join(' ')}
+              title={r.time ? `${r.time} 생성` : undefined}
             >
-              {formatDateLabel(r.date)}
+              {r.label}
             </button>
           ))}
         </div>
@@ -174,23 +182,17 @@ export default function CeoReport({ reports, spreadsheetUrl, selectedDate, onSel
       )}
 
       {!loading && !error && reports.length === 0 && (
-        <p className="text-sm text-(--color-ink-soft) py-10 text-center">아직 기록된 CEO 보고가 없습니다.</p>
+        <p className="text-sm text-(--color-ink-soft) py-10 text-center">아직 기록된 인사이트가 없습니다.</p>
       )}
 
-      {current && (
-        <div className="space-y-6">
-          {groupByCategory(current.items).map(([category, list]) => (
-            <section key={category}>
-              <h3 className="mb-2 flex items-baseline gap-2 border-b border-(--color-rule) pb-1">
-                <span className="text-sm font-semibold text-(--color-wire-blue)">{category}</span>
-                <span className="font-(family-name:--font-mono) text-[11px] text-(--color-ink-faint)">{list.length}건</span>
-              </h3>
-              <div className="space-y-3">
-                {list.map((item, i) => (
-                  <ReportItem key={`${current.date}-${item.articleId || i}`} item={item} />
-                ))}
-              </div>
-            </section>
+      {run && (
+        <div className="space-y-3">
+          <p className="font-(family-name:--font-mono) text-[11px] text-(--color-ink-faint)">
+            {run.label}
+            {run.time && ` · ${run.time} 생성`} · {run.items.length}건
+          </p>
+          {run.items.map((item, i) => (
+            <InsightItem key={`${current.date}-${run.key}-${item.articleId || i}`} item={item} />
           ))}
         </div>
       )}
