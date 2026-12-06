@@ -322,11 +322,15 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
                 <h2 className="font-(family-name:--font-display) text-xl font-bold">핵심 브리핑</h2>
                 <span className="text-xs text-(--color-rule)">지난 12시간 흐름 {run.summary.length}줄</span>
               </div>
-              <ol className="list-decimal space-y-2 pl-5 text-[15px] leading-relaxed marker:text-(--color-ink-faint)">
+              {/* 번호 없이 점으로 — Top 10 순위 숫자와 겹쳐 지저분해 보인다는 의견(2026-12-06) */}
+              <ul className="space-y-2 text-[15px] leading-relaxed">
                 {run.summary.map((line, i) => (
-                  <li key={i}>{line}</li>
+                  <li key={i} className="flex gap-2.5">
+                    <span aria-hidden className="mt-[0.6em] h-1.5 w-1.5 shrink-0 rounded-full bg-(--color-ink-faint)" />
+                    <span>{line}</span>
+                  </li>
                 ))}
-              </ol>
+              </ul>
             </div>
           )}
 
