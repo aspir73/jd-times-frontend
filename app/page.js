@@ -599,6 +599,7 @@ export default function Home() {
             onViewModeChange={setViewMode}
             onRemovePick={handleRemovePickById}
             onReorderPick={handleReorderPick}
+            topPicks={isAdmin ? dashboard?.run?.top || [] : []}
           />
           </>
         ) : pageMode === 'ceo' ? (
