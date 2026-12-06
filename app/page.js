@@ -51,7 +51,8 @@ export default function Home() {
   const skipNextPeriodEffectRef = useRef(false);
 
   const [selected, setSelected] = useState({ type: 'all' });
-  const [pageMode, setPageMode] = useState('browse'); // 'browse' | 'today' | 'ceo'
+  // 앱 첫 화면은 Today News (사용자 요청, 2026-12-06). 피드 기사(loadData)는 뒤에서 함께 불러 둔다.
+  const [pageMode, setPageMode] = useState('today'); // 'browse' | 'today' | 'ceo'
   const { user } = useAuth() || {};
   const isAdmin = user?.role === 'admin'; // CEO Report는 어드민만
   // 처음 진입할 때도, "전체 새로고침" 후에도 안 읽은 기사부터 보이도록 기본 탭은 "읽지 않음"
