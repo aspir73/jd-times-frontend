@@ -79,8 +79,8 @@ function formatMonthLabel(dateKey) {
 /** 예시 포맷대로 순수 텍스트 다이제스트 생성 */
 function formatDigestText(dateKey, feedEntries) {
   const lines = [`□ Today's JD Times (${formatDayLabel(dateKey)})`];
-  for (const [feedTitle, articles] of feedEntries) {
-    lines.push(`【${feedTitle}】`);
+  // 분류 머리말(【보안】·【LG전자】 등)은 넣지 않는다 (2026-12-06 사용자 요청) — 기사 순서는 화면과 같게 유지
+  for (const [, articles] of feedEntries) {
     for (const a of articles) {
       lines.push(a.title);
       lines.push(a.link);
@@ -243,9 +243,7 @@ function DayDigestCard({ dateKey, feedEntries, viewMode, editable, isCopied, onC
       <div className={viewMode === 'list' ? 'px-5 py-3 space-y-4' : 'px-5 py-4 space-y-5'}>
         {feedEntries.map(([feedTitle, articles]) => (
           <div key={feedTitle}>
-            <p className="font-(family-name:--font-sans) text-xs font-semibold text-(--color-wire-blue) mb-2">
-              【{feedTitle}】
-            </p>
+            {/* 분류 머리말(【보안】 등)은 표시하지 않는다 (2026-12-06 사용자 요청). 묶음·순서 조정 단위는 그대로 */}
 
             {editable ? (
               <ReorderableArticles

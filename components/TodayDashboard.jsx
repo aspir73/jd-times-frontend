@@ -56,6 +56,11 @@ function nowKst() {
   return { date: t.toISOString().slice(0, 10), minutes: t.getUTCHours() * 60 + t.getUTCMinutes() };
 }
 
+/** 회차가 보는 수집 범위 — 오전 회차(10시 전)는 전날 16:00부터, 나머지는 지난 12시간 (2026-12-06 사용자 요청) */
+function windowLabel(generatedAt) {
+  return (parseKst(generatedAt)?.minutes ?? 0) < 10 * 60 ? '전날 16:00 이후' : '지난 12시간';
+}
+
 function itemKey(item) {
   return item.articleId || item.link || item.title;
 }
@@ -218,7 +223,7 @@ function CategorySections({ sections, topRank }) {
               key={category}
               className="rounded-lg border border-dashed border-(--color-rule) px-4 py-3 text-sm text-(--color-ink-soft)"
             >
-              <span className="font-semibold">{category}</span> · 지난 12시간 새 기사 없음
+              <span className="font-semibold">{category}</span> · 이번 회차 새 기사 없음
             </p>
           );
         }
@@ -278,7 +283,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
           {run ? (
             <RunTabs runs={runs} selected={run} onSelect={setPicked} />
           ) : (
-            <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:00·16:30) 지난 12시간 수집 기사로 만듭니다.</p>
+            <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:00·16:30) 만듭니다. 오전은 전날 16:00 이후, 낮·오후는 지난 12시간 수집 기사 기준.</p>
           )}
           <button
             onClick={() => {
@@ -293,7 +298,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
         </div>
         {run && (
           <p className="font-(family-name:--font-mono) text-xs text-(--color-ink-soft)">
-            {day && dayLabel(day)} {shortDateTime(run.generatedAt).split(' ')[1]} 생성 · 지난 12시간 수집 기사 기준
+            {day && dayLabel(day)} {shortDateTime(run.generatedAt).split(' ')[1]} 생성 · {windowLabel(run.generatedAt)} 수집 기사 기준
             {run.sections.length > 0 && ` · 분야별 ${run.sections.length}건 중 Top ${run.top.length}`}
             {!isLatest && ' · 지난 회차 보는 중'}
           </p>
@@ -320,7 +325,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
             <div className="rounded-xl bg-(--color-ink) px-5 py-5 sm:px-6 text-(--color-paper-raised)">
               <div className="mb-3 flex flex-wrap items-baseline gap-x-2.5">
                 <h2 className="font-(family-name:--font-display) text-xl font-bold">핵심 브리핑</h2>
-                <span className="text-xs text-(--color-rule)">지난 12시간 흐름 {run.summary.length}줄</span>
+                <span className="text-xs text-(--color-rule)">{windowLabel(run.generatedAt)} 흐름 {run.summary.length}줄</span>
               </div>
               {/* 번호 없이 점으로 — Top 10 순위 숫자와 겹쳐 지저분해 보인다는 의견(2026-12-06) */}
               <ul className="space-y-2 text-[15px] leading-relaxed">
@@ -338,7 +343,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
             <div>
               <SectionHeading
                 title={`꼭 볼 기사 Top ${run.top.length}`}
-                note={`${shortDateTime(run.generatedAt)} 기준 지난 12시간`}
+                note={`${shortDateTime(run.generatedAt)} 기준 ${windowLabel(run.generatedAt)}`}
               />
               <TopTen top={run.top} />
             </div>
