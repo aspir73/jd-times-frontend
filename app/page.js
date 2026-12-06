@@ -10,12 +10,14 @@ import ClusterCard from '@/components/ClusterCard';
 import ClusterListItem from '@/components/ClusterListItem';
 import TodayNews from '@/components/TodayNews';
 import CeoReport from '@/components/CeoReport';
+import TodayDashboard from '@/components/TodayDashboard';
 import { useAuth } from '@/components/AuthProvider';
 import FeedManagerSheet from '@/components/feeds/FeedManagerSheet';
 import {
   getFeeds,
   getClusters,
   getCeoReport,
+  getTodayDashboard,
   createFeed,
   updateFeed,
   deleteFeed,
@@ -407,6 +409,33 @@ export default function Home() {
     loadCeoReport();
   }, [pageMode, loadCeoReport]);
 
+  // --- Today News 대시보드 (구글 시트 "Today 대시보드" 탭, 하루 3번 Claude가 생성 — 어드민만) ---
+  const [dashboard, setDashboard] = useState(null);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardError, setDashboardError] = useState('');
+
+  const loadDashboard = useCallback(async ({ force = false } = {}) => {
+    setDashboardLoading(true);
+    setDashboardError('');
+    try {
+      setDashboard(await getTodayDashboard({ force }));
+    } catch (err) {
+      setDashboardError(
+        err.code === 'APPS_SCRIPT_OUTDATED'
+          ? 'Apps Script를 새 버전으로 배포해야 대시보드가 보입니다.'
+          : err.message || '대시보드를 불러오지 못했습니다.'
+      );
+    } finally {
+      setDashboardLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (pageMode !== 'today' || !isAdmin) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Today News 탭 진입 시 조회
+    loadDashboard();
+  }, [pageMode, isAdmin, loadDashboard]);
+
   // --- 선택(체크박스) & 일괄 읽음/읽지 않음 처리 ---
   const handleToggleSelect = useCallback((cluster) => {
     setSelectedIds((prev) => {
@@ -548,6 +577,15 @@ export default function Home() {
         </header>
 
         {pageMode === 'today' ? (
+          <>
+          {isAdmin && (
+            <TodayDashboard
+              data={dashboard}
+              loading={dashboardLoading}
+              error={dashboardError}
+              onRefresh={() => loadDashboard({ force: true })}
+            />
+          )}
           <TodayNews
             key={pickPeriod}
             picks={picks}
@@ -560,6 +598,7 @@ export default function Home() {
             onRemovePick={handleRemovePickById}
             onReorderPick={handleReorderPick}
           />
+          </>
         ) : pageMode === 'ceo' ? (
           <CeoReport
             reports={ceoReports}
