@@ -219,7 +219,8 @@ function DragHandle({ onPointerDown }) {
   );
 }
 
-/** 스크랩 기사 한 건 — 제목과 URL을 각각 줄바꿈해서(자르지 않고) 보여준다 */
+/** 스크랩 기사 한 건 — 제목만 보이고 제목을 누르면 원문이 열린다.
+ *  URL 줄은 화면에서 뺐다 (2026-12-07 사용자 요청 — 간결하게). 메시지 복사(formatDigestText)는 그대로 제목+링크. */
 function ArticleLines({ article, compact }) {
   return (
     <div className="min-w-0 flex-1">
@@ -227,20 +228,13 @@ function ArticleLines({ article, compact }) {
         href={safeHref(article.link)}
         target="_blank"
         rel="noopener noreferrer"
+        title={article.link}
         className={[
-          'block font-(family-name:--font-display) text-(--color-ink) hover:text-(--color-wire-blue)',
+          'block font-(family-name:--font-display) text-(--color-ink) underline decoration-(--color-rule) underline-offset-4 hover:text-(--color-wire-blue) hover:decoration-(--color-wire-blue)',
           compact ? 'text-sm' : 'text-base font-semibold leading-snug',
         ].join(' ')}
       >
         {article.title}
-      </a>
-      <a
-        href={safeHref(article.link)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-0.5 block break-all font-(family-name:--font-mono) text-xs text-(--color-ink-faint) hover:text-(--color-wire-blue)"
-      >
-        {article.link}
       </a>
     </div>
   );
