@@ -11,6 +11,16 @@ import { safeHref } from '@/lib/safeLink';
 import { getBreaking, subscribePush, unsubscribePush, testPush } from '@/lib/api';
 
 const POLL_MS = 3 * 60 * 1000;
+// 닫은 속보는 사건별(detectedAt — 같은 사건이 갱신돼도 유지, 새 사건이면 바뀜)로 이 기기에 기억한다 (2026-12-07 사용자 요청)
+const DISMISS_KEY = 'jdt:breaking-dismissed';
+
+function readDismissed() {
+  try {
+    return localStorage.getItem(DISMISS_KEY) || '';
+  } catch {
+    return '';
+  }
+}
 
 function b64urlToBytes(str) {
   const s = str.replace(/-/g, '+').replace(/_/g, '/');
@@ -120,6 +130,21 @@ function PushToggle({ vapidKey }) {
 export default function BreakingNews({ initial }) {
   const [breaking, setBreaking] = useState(initial ?? null);
   const [vapidKey, setVapidKey] = useState(null);
+  const [dismissed, setDismissed] = useState('');
+
+  useEffect(() => setDismissed(readDismissed()), []);
+
+  const eventKey = breaking ? String(breaking.detectedAt || breaking.articleId || breaking.link || '') : '';
+  const visible = breaking && eventKey !== dismissed ? breaking : null;
+
+  const dismiss = () => {
+    setDismissed(eventKey);
+    try {
+      localStorage.setItem(DISMISS_KEY, eventKey);
+    } catch {
+      // 저장 못 해도 이번 화면에선 숨김
+    }
+  };
 
   useEffect(() => {
     if (initial !== undefined) setBreaking(initial);
@@ -153,32 +178,41 @@ export default function BreakingNews({ initial }) {
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-(family-name:--font-display) text-lg font-bold text-(--color-stamp-red)">
           <span className="relative flex h-2.5 w-2.5" aria-hidden>
-            {breaking && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-(--color-stamp-red) opacity-60" />}
-            <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${breaking ? 'bg-(--color-stamp-red)' : 'bg-(--color-rule)'}`} />
+            {visible && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-(--color-stamp-red) opacity-60" />}
+            <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${visible ? 'bg-(--color-stamp-red)' : 'bg-(--color-rule)'}`} />
           </span>
           긴급 속보
         </h2>
         <PushToggle vapidKey={vapidKey} />
       </div>
 
-      {breaking ? (
-        <div className="rounded-xl border-2 border-(--color-stamp-red) bg-(--color-stamp-red)/5 px-4 py-4 sm:px-5">
+      {visible ? (
+        <div className="relative rounded-xl border-2 border-(--color-stamp-red) bg-(--color-stamp-red)/5 px-4 py-4 pr-11 sm:px-5 sm:pr-12">
+          <button
+            type="button"
+            onClick={dismiss}
+            aria-label="이 속보 닫기"
+            title="닫기 — 이 사건은 다시 표시하지 않고, 새 속보가 오면 다시 나타납니다"
+            className="absolute right-2 top-2 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-lg leading-none text-(--color-ink-soft) hover:bg-(--color-stamp-red)/10 hover:text-(--color-stamp-red)"
+          >
+            ✕
+          </button>
           <a
-            href={safeHref(breaking.link)}
+            href={safeHref(visible.link)}
             target="_blank"
             rel="noopener noreferrer"
             className="block font-(family-name:--font-display) text-lg sm:text-xl font-bold leading-snug text-(--color-ink) hover:text-(--color-stamp-red) hover:underline"
           >
-            {breaking.title}
+            {visible.title}
           </a>
           <p className="mt-1.5 text-xs text-(--color-ink-soft)">
-            {[breaking.source, breaking.outlets > 1 ? `${breaking.outlets}개 매체 보도` : null, timeAgo(breaking.detectedAt)]
+            {[visible.source, visible.outlets > 1 ? `${visible.outlets}개 매체 보도` : null, timeAgo(visible.detectedAt)]
               .filter(Boolean)
               .join(' · ')}
           </p>
-          {breaking.related?.length > 0 && (
+          {visible.related?.length > 0 && (
             <ul className="mt-3 space-y-1.5 border-t border-(--color-stamp-red)/20 pt-2.5">
-              {breaking.related.map((r) => (
+              {visible.related.map((r) => (
                 <li key={r.link} className="text-sm leading-snug">
                   <a
                     href={safeHref(r.link)}
@@ -194,6 +228,13 @@ export default function BreakingNews({ initial }) {
             </ul>
           )}
         </div>
+      ) : breaking ? (
+        <p className="rounded-xl border border-dashed border-(--color-rule) px-4 py-3 text-sm text-(--color-ink-soft)">
+          닫은 속보입니다. 새 속보가 감지되면 다시 표시됩니다.{' '}
+          <button type="button" onClick={() => { setDismissed(''); try { localStorage.removeItem(DISMISS_KEY); } catch {} }} className="cursor-pointer underline hover:text-(--color-stamp-red)">
+            다시 보기
+          </button>
+        </p>
       ) : (
         <p className="rounded-xl border border-dashed border-(--color-rule) px-4 py-3 text-sm text-(--color-ink-soft)">
           지금은 긴급 속보가 없습니다. 매시 수집 후 업무 관련 속보(삼성·LG, 스마트홈, 클라우드·데이터센터, 빅테크·중국 AI, 대형 해킹·장애)를 확인합니다.
