@@ -258,12 +258,6 @@ export default function Sidebar({
                     어드민
                   </Link>
                 )}
-                {/* 임시: 앱에서 링크를 삼성 인터넷으로 여는 방식 테스트 (2026-12-07, 결과 확인 후 제거) */}
-                {user.role === 'admin' && (
-                  <a href="/link-test.html" className="text-(--color-wire-blue) hover:underline">
-                    링크 테스트
-                  </a>
-                )}
                 <button onClick={logout} className="text-(--color-ink-faint) hover:text-(--color-ink) cursor-pointer">
                   로그아웃
                 </button>
