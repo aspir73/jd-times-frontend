@@ -55,7 +55,7 @@ export default function Home() {
 
   const [selected, setSelected] = useState({ type: 'all' });
   // 앱 첫 화면은 Today News (사용자 요청, 2026-12-06). 피드 기사(loadData)는 뒤에서 함께 불러 둔다.
-  const [pageMode, setPageMode] = useState('today'); // 'browse' | 'today' | 'ceo'
+  const [pageMode, setPageMode] = useState('today'); // 'browse' | 'today' | 'ceo' (ceo 메뉴는 2026-12-08 Today News에 합쳐 숨김 — Top 10 카드의 '전략 인사이트 보기')
   const { user } = useAuth() || {};
   const isAdmin = user?.role === 'admin'; // Top 10 전략 인사이트는 어드민만
   // 처음 진입할 때도, "전체 새로고침" 후에도 안 읽은 기사부터 보이도록 기본 탭은 "읽지 않음"
@@ -383,7 +383,6 @@ export default function Home() {
     setSelected(sel);
   }, []);
 
-  const handleSelectCeo = useCallback(() => setPageMode('ceo'), []);
 
   // --- Top 10 전략 인사이트 (구글 시트 "CEO 보고" 탭, 하루 3번 대시보드 회차마다 Claude가 작성) ---
   const [ceoReports, setCeoReports] = useState([]);
@@ -593,7 +592,6 @@ export default function Home() {
         onClose={() => setSidebarOpen(false)}
         pageMode={pageMode}
         onSelectToday={() => setPageMode('today')}
-        onSelectCeo={isAdmin ? handleSelectCeo : undefined}
         pickedCount={pickedCount}
       />
 

@@ -263,7 +263,53 @@ function RunTabs({ runs, selected, onSelect }) {
   );
 }
 
+/**
+ * Top 10 항목의 전략 인사이트(핵심 내용 3줄 + 전략적 시사점) — "CEO 보고" 탭 내용을 서버가 기사ID로 붙여 준다.
+ * 'Top 10 전략 인사이트' 화면을 Today News에 합친 것 (2026-12-08 사용자 요청). 한 번에 한 항목만 펼친다.
+ */
+function Insight({ item, open, onToggle }) {
+  const insight = item.insight;
+  if (!insight) return null;
+  return (
+    <div className="mt-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="inline-flex min-h-8 items-center gap-1 rounded-full border border-(--color-wire-blue)/30 px-2.5 text-xs font-medium text-(--color-wire-blue) hover:bg-(--color-wire-blue)/5 cursor-pointer"
+      >
+        전략 인사이트 {open ? '접기' : '보기'}
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden className={open ? 'rotate-180' : ''}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div className="mt-2.5 space-y-2.5 rounded-lg border border-dashed border-(--color-rule) bg-white px-3.5 py-3">
+          {insight.core && (
+            <div>
+              <p className="mb-1 text-[11px] font-bold text-(--color-ink)">핵심 내용</p>
+              <p className="whitespace-pre-line text-[13px] leading-relaxed text-(--color-ink)">{insight.core}</p>
+            </div>
+          )}
+          {insight.implication && (
+            <div className="rounded-md bg-(--color-wire-blue)/8 px-3 py-2.5">
+              <p className="mb-1 text-[11px] font-bold text-(--color-wire-blue)">전략적 시사점</p>
+              <p className="text-[13px] leading-relaxed text-(--color-ink)">{insight.implication}</p>
+            </div>
+          )}
+          <p className="text-[11px] text-(--color-ink-soft)">{insight.verified ? '원문을 읽고 작성' : '원문을 열지 못해 다른 보도로 작성'}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TopTen({ top }) {
+  const [openKey, setOpenKey] = useState(null);
+  const insightProps = (item) => {
+    const key = itemKey(item);
+    return { item, open: openKey === key, onToggle: () => setOpenKey(openKey === key ? null : key) };
+  };
   const [first, ...rest] = top;
   const cards = rest.slice(0, 2);
   const list = rest.slice(2);
@@ -276,6 +322,7 @@ function TopTen({ top }) {
             <ArticleLink item={first} className="font-(family-name:--font-display) text-lg font-bold leading-snug" />
             <Summary text={first.summary} className="mt-2 text-sm text-(--color-ink)" />
             <Meta source={first.source} publishedAt={first.publishedAt} />
+            <Insight {...insightProps(first)} />
           </div>
         </article>
       )}
@@ -291,6 +338,7 @@ function TopTen({ top }) {
                 <ArticleLink item={item} className="font-(family-name:--font-display) text-base font-bold leading-snug" />
                 <Summary text={item.summary} className="mt-1.5 text-[13px] text-(--color-ink)" />
                 <Meta source={item.source} publishedAt={item.publishedAt} />
+                <Insight {...insightProps(item)} />
               </div>
             </article>
           ))}
@@ -305,6 +353,7 @@ function TopTen({ top }) {
                 <ArticleLink item={item} className="text-[15px] font-bold leading-snug" />
                 <Summary text={item.summary} className="mt-1 text-[13px] text-(--color-ink-soft)" />
                 <Meta source={item.source} publishedAt={item.publishedAt} />
+                <Insight {...insightProps(item)} />
               </div>
             </li>
           ))}
@@ -462,7 +511,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
                 note={`${shortDateTime(run.generatedAt)} 기준 ${windowLabel(run.generatedAt)}`}
                 action={<CopyTopButton run={run} />}
               />
-              <TopTen top={run.top} />
+              <TopTen key={run.generatedAt} top={run.top} />
             </div>
           )}
 
