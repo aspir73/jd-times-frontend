@@ -76,6 +76,8 @@ export default function Sidebar({
         </div>
 
       <nav className="flex-1 overflow-y-auto px-3 py-3">
+        {/* 위: '오늘'(읽기·모으기), 아래: '피드'(탐색) — 구분선으로 나눈다 (2026-12-08) */}
+        <p className="mb-1 px-1 font-(family-name:--font-mono) text-[10px] font-semibold uppercase tracking-wider text-(--color-ink-faint)">오늘</p>
         {onSelectToday && (
           <button
             onClick={() => { onSelectToday(); onClose?.(); }}
@@ -122,6 +124,8 @@ export default function Sidebar({
           </button>
         )}
 
+        <div className="mx-1 mt-4 mb-3 border-t border-(--color-rule)" />
+        <p className="mb-1 px-1 font-(family-name:--font-mono) text-[10px] font-semibold uppercase tracking-wider text-(--color-ink-faint)">피드</p>
         <button
           onClick={() => { onSelect({ type: 'all' }); onClose?.(); }}
           className={[

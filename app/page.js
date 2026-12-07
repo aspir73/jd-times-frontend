@@ -337,6 +337,23 @@ export default function Home() {
     [updateArticleInState, loadPicks]
   );
 
+  // Today News Top 10 카드의 📌 — 브라우즈 화면 스크랩과 같은 경로로 담기/빼기 (2026-12-08)
+  const pickedIdSet = useMemo(() => new Set(picks.map((p) => p.article_id)), [picks]);
+  const handleTogglePickFromTop = useCallback(
+    (item, picked) =>
+      handleTogglePick({
+        articleId: item.articleId,
+        title: item.title,
+        link: item.link,
+        source: item.source,
+        category: item.category,
+        feedTitle: item.category,
+        pubDate: item.publishedAt,
+        isPicked: picked,
+      }),
+    [handleTogglePick]
+  );
+
   // Today News 화면 내에서 ✕로 빼기 — 브라우즈 화면의 스크랩 버튼 상태도 함께 동기화
   const handleRemovePickById = useCallback(
     async (articleId) => {
@@ -662,6 +679,8 @@ export default function Home() {
             data={dashboard}
             loading={dashboardLoading}
             error={dashboardError}
+            pickedIds={pickedIdSet}
+            onTogglePick={handleTogglePickFromTop}
           />
         ) : pageMode === 'today' || pageMode === 'scraps' ? (
           <TodayNews

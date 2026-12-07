@@ -6,7 +6,8 @@
  *   (구글 시트 "Today 대시보드" 탭, 하루 3번 07:00·12:00·16:30 KST Claude 예약 작업이 만든다)
  * 만드는 순서는 주요 뉴스 → 오늘의 뉴스(Top10) → 뉴스 요약이고, 보여 주는 순서는
  *   회차 탭(오전·낮·오후 세그먼트, 알림·새로고침은 앱 바 아이콘 — 2026-12-08 시안 A) → 긴급 속보(2026-12-07, 매시 감지 · 푸시 알림) → 핵심 브리핑(어두운 박스) → 꼭 볼 기사 Top 10(1위 큰 카드 · 2~3위 카드 · 4~10위 목록)
- *   → 분야별 뉴스(분야마다 접기/펴기, Top 10 기사엔 순위 표시) → 내 스크랩.
+ *   → 분야별 뉴스(분야마다 접기/펴기, Top 10 기사엔 순위 표시). 내 스크랩은 2026-12-08 별도 메뉴로 분리 —
+ *   Top 10 카드의 📌 버튼으로 담기/빼기.
  * 시트 '섹션' 값('요약'·'오늘의 뉴스'·'주요 뉴스')은 내부 키라 그대로 둔다.
  */
 import { useCallback, useMemo, useState } from 'react';
@@ -324,7 +325,31 @@ function Insight({ item, open, onToggle }) {
   );
 }
 
-function TopTen({ top }) {
+/** Top 10 카드의 스크랩 버튼 — 담겨 있으면(자동 스크랩 포함) 채운 핀. 눌러서 담기/빼기 (2026-12-08) */
+function PickButton({ item, pickedIds, onTogglePick }) {
+  if (!onTogglePick || !item.articleId) return null;
+  const picked = pickedIds?.has(item.articleId);
+  const label = picked ? '내 스크랩에서 빼기' : '내 스크랩에 담기';
+  return (
+    <button
+      type="button"
+      onClick={() => onTogglePick(item, picked)}
+      aria-pressed={picked}
+      aria-label={label}
+      title={label}
+      className={`-mr-2 -mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-colors cursor-pointer ${
+        picked ? 'text-(--color-stamp-red) hover:bg-(--color-stamp-red)/5' : 'text-(--color-ink-faint) hover:bg-(--color-ink)/5 hover:text-(--color-ink)'
+      }`}
+    >
+      <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill={picked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+        <path d="M6 3h12v18l-6-4.5L6 21z" />
+      </svg>
+    </button>
+  );
+}
+
+function TopTen({ top, pickedIds, onTogglePick }) {
+  const pickProps = { pickedIds, onTogglePick };
   const [openKey, setOpenKey] = useState(null);
   const insightProps = (item) => {
     const key = itemKey(item);
@@ -344,6 +369,7 @@ function TopTen({ top }) {
             <Meta source={first.source} publishedAt={first.publishedAt} />
             <Insight {...insightProps(first)} />
           </div>
+          <PickButton item={first} {...pickProps} />
         </article>
       )}
       {cards.length > 0 && (
@@ -360,6 +386,7 @@ function TopTen({ top }) {
                 <Meta source={item.source} publishedAt={item.publishedAt} />
                 <Insight {...insightProps(item)} />
               </div>
+              <PickButton item={item} {...pickProps} />
             </article>
           ))}
         </div>
@@ -375,6 +402,7 @@ function TopTen({ top }) {
                 <Meta source={item.source} publishedAt={item.publishedAt} />
                 <Insight {...insightProps(item)} />
               </div>
+              <PickButton item={item} {...pickProps} />
             </li>
           ))}
         </ol>
@@ -446,7 +474,7 @@ function CategorySections({ sections, topRank }) {
   );
 }
 
-export default function TodayDashboard({ data, loading, error }) {
+export default function TodayDashboard({ data, loading, error, pickedIds, onTogglePick }) {
   const runs = useMemo(() => data?.runs || (data?.run ? [data.run] : []), [data]);
   const [picked, setPicked] = useState(null);
   const run = runs.find((r) => r.generatedAt === picked) || runs[0] || null;
@@ -508,7 +536,7 @@ export default function TodayDashboard({ data, loading, error }) {
                 note={`${shortDateTime(run.generatedAt)} 기준 ${windowLabel(run.generatedAt)}`}
                 action={<CopyTopButton run={run} />}
               />
-              <TopTen key={run.generatedAt} top={run.top} />
+              <TopTen key={run.generatedAt} top={run.top} pickedIds={pickedIds} onTogglePick={onTogglePick} />
             </div>
           )}
 
@@ -521,9 +549,6 @@ export default function TodayDashboard({ data, loading, error }) {
         </>
       )}
 
-      <div className="border-t-2 border-(--color-ink) pt-3">
-        <h2 className="font-(family-name:--font-display) text-lg font-bold text-(--color-ink)">내 스크랩</h2>
-      </div>
     </section>
   );
 }
