@@ -39,6 +39,8 @@ function flattenArticles(cluster) {
   return [cluster.primaryArticle, ...cluster.relatedArticles];
 }
 
+const DASHBOARD_CACHE_KEY = 'jdt:today-dashboard';
+
 export default function Home() {
   const [feeds, setFeeds] = useState([]);
   const [clusters, setClusters] = useState([]);
@@ -413,24 +415,51 @@ export default function Home() {
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardError, setDashboardError] = useState('');
 
-  const loadDashboard = useCallback(async ({ force = false } = {}) => {
-    setDashboardLoading(true);
+  // 마지막으로 받은 대시보드를 이 기기에 저장해 두고, 앱을 열면 그것부터 바로 보여 준 뒤 새 내용으로 바꾼다 (2026-12-07 — 진입 속도)
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(DASHBOARD_CACHE_KEY) || 'null');
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 저장된 대시보드 복원
+      if (saved?.run) setDashboard((cur) => cur ?? saved);
+    } catch {
+      // 저장본이 깨졌으면 무시
+    }
+  }, []);
+
+  const staleRetryRef = useRef(null);
+  const loadDashboardRef = useRef(null);
+  const loadDashboard = useCallback(async ({ force = false, quiet = false } = {}) => {
+    if (!quiet) setDashboardLoading(true);
     setDashboardError('');
     try {
       const data = await getTodayDashboard({ force });
       setDashboard(data);
+      try {
+        window.localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify({ ...data, autoPick: undefined, breaking: undefined }));
+      } catch {
+        // 저장 공간 부족 등은 무시
+      }
+      // 서버가 오래된 저장본을 주고 뒤에서 시트를 새로 읽는 중이면, 잠시 뒤 조용히 한 번 더 받아 온다
+      clearTimeout(staleRetryRef.current);
+      if (data?.stale && !quiet) staleRetryRef.current = setTimeout(() => loadDashboardRef.current?.({ quiet: true }), 5000);
       // 새 회차의 Top 10이 내 스크랩 맨 위에 자동으로 들어갔으면 스크랩 목록을 다시 읽는다
       if (data?.autoPick?.added) loadPicks();
     } catch (err) {
+      if (quiet) return; // 뒤에서 다시 받기 실패는 조용히 넘김(보이는 내용 유지)
       setDashboardError(
         err.code === 'APPS_SCRIPT_OUTDATED'
           ? 'Apps Script를 새 버전으로 배포해야 대시보드가 보입니다.'
           : err.message || '대시보드를 불러오지 못했습니다.'
       );
     } finally {
-      setDashboardLoading(false);
+      if (!quiet) setDashboardLoading(false);
     }
   }, [loadPicks]);
+
+  useEffect(() => {
+    loadDashboardRef.current = loadDashboard;
+  }, [loadDashboard]);
+  useEffect(() => () => clearTimeout(staleRetryRef.current), []);
 
   useEffect(() => {
     if (pageMode !== 'today' || !isAdmin) return;
