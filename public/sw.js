@@ -20,6 +20,39 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// 긴급 속보 푸시 알림 (백엔드 src/webPush.js가 보냄 — { title, body, url, tag })
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || 'JD Times', {
+      body: data.body || '',
+      icon: '/icons/icon-192.png',
+
+      tag: data.tag || 'jd-times',
+      renotify: true,
+      data: { url: data.url || '/' },
+    })
+  );
+});
+
+// 알림을 누르면 열려 있는 앱 창으로 가거나 새로 연다 (긴급 속보 카드가 맨 위에 있음)
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => new URL(c.url).origin === self.location.origin);
+      if (open) return open.focus().then((c) => (c && 'navigate' in c ? c.navigate(url) : c));
+      return self.clients.openWindow(url);
+    })
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   if (event.request.mode !== 'navigate') return;
   event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE_URL)));

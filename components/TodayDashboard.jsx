@@ -5,13 +5,14 @@
  * 데이터: GET /api/admin/today-dashboard → { run(가장 최근 회차), runs(최근 회차들, 최신순) }
  *   (구글 시트 "Today 대시보드" 탭, 하루 3번 07:00·12:00·16:30 KST Claude 예약 작업이 만든다)
  * 만드는 순서는 주요 뉴스 → 오늘의 뉴스(Top10) → 뉴스 요약이고, 보여 주는 순서는
- *   회차 탭 → 핵심 브리핑(어두운 박스) → 꼭 볼 기사 Top 10(1위 큰 카드 · 2~3위 카드 · 4~10위 목록)
+ *   회차 탭 → 긴급 속보(2026-12-07, 매시 감지 · 푸시 알림) → 핵심 브리핑(어두운 박스) → 꼭 볼 기사 Top 10(1위 큰 카드 · 2~3위 카드 · 4~10위 목록)
  *   → 분야별 뉴스(분야마다 접기/펴기, Top 10 기사엔 순위 표시) → 내 스크랩.
  * 시트 '섹션' 값('요약'·'오늘의 뉴스'·'주요 뉴스')은 내부 키라 그대로 둔다.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { safeHref } from '@/lib/safeLink';
 import Sheet from '@/components/feeds/Sheet';
+import BreakingNews from '@/components/BreakingNews';
 
 // 분야 순서 (사용자 지정, 2026-12-06)
 const CATEGORY_ORDER = [
@@ -413,6 +414,9 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
           </p>
         )}
       </div>
+
+      {/* 긴급 속보 1건 — 회차와 상관없이 맨 위 (앱이 열려 있으면 3분마다 다시 확인) */}
+      <BreakingNews initial={data?.breaking} />
 
       {loading && !run && <p className="py-6 text-center text-sm text-(--color-ink-soft)">대시보드 불러오는 중…</p>}
 
