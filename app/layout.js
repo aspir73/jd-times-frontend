@@ -2,6 +2,7 @@ import "./globals.css";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
 import AuthProvider from "@/components/AuthProvider";
 import AppTitleBar from "@/components/AppTitleBar";
+import ExternalLinkHandler from "@/components/ExternalLinkHandler";
 
 export const metadata = {
   title: "JD Times",
@@ -38,6 +39,7 @@ export default function RootLayout({ children }) {
         <AppTitleBar />
         <AuthProvider>{children}</AuthProvider>
         <ServiceWorkerRegister />
+        <ExternalLinkHandler />
       </body>
     </html>
   );
