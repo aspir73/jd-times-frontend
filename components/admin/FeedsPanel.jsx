@@ -207,9 +207,7 @@ export default function FeedsPanel() {
                 <td className="px-3 py-2.5 text-right font-(family-name:--font-mono)">{f.article_count.toLocaleString('ko-KR')}</td>
                 <td className="px-4 py-2.5">
                   <div className="flex justify-end gap-1.5 whitespace-nowrap">
-                    <button onClick={() => setAssigning(f)} className={buttonClass}>
-                      배포
-                    </button>
+                    {/* '사용자에게 배포'는 숨김 (2026-12-08 — 회원은 어드민이 공개한 피드만 보므로 회원별 구독이 쓰이지 않음) */}
                     <button onClick={() => handleDelete(f)} className={`${buttonClass} text-(--color-stamp-red)!`}>
                       삭제
                     </button>

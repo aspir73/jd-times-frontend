@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getAdminUsers, updateAdminUser } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
-import UserFeedsPanel from './UserFeedsPanel';
+// 회원별 '피드 관리'(UserFeedsPanel)는 2026-12-08부터 숨김 — 일반 회원은 어드민이 공개한 피드만 보므로 회원별 피드가 쓰이지 않음
 import { buttonClass, formatDate, formatRelative, STATUS_LABELS, STATUS_STYLES } from './adminUtils';
 
 const FILTERS = [
@@ -20,7 +20,6 @@ export default function UsersPanel() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('ALL');
   const [busyId, setBusyId] = useState(null);
-  const [selectedId, setSelectedId] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -53,7 +52,6 @@ export default function UsersPanel() {
 
   const pendingCount = users.filter((u) => u.status === 'pending').length;
   const visible = filter === 'ALL' ? users : users.filter((u) => u.status === filter);
-  const selectedUser = users.find((u) => u.id === selectedId);
 
   if (loading) return <p className="text-sm text-(--color-ink-soft) py-10 text-center">사용자 목록을 불러오는 중…</p>;
 
@@ -101,7 +99,6 @@ export default function UsersPanel() {
                   key={u.id}
                   className={[
                     'border-b border-(--color-rule) last:border-0',
-                    selectedId === u.id ? 'bg-(--color-wire-blue)/5' : '',
                   ].join(' ')}
                 >
                   <td className="px-4 py-2.5">
@@ -119,18 +116,12 @@ export default function UsersPanel() {
                       {STATUS_LABELS[u.status] || u.status}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-right font-(family-name:--font-mono)">{u.feed_count}</td>
+                  <td className="px-3 py-2.5 text-right font-(family-name:--font-mono)">{u.role === 'admin' ? u.feed_count : '—'}</td>
                   <td className="px-3 py-2.5 text-right font-(family-name:--font-mono)">{u.pick_count}</td>
                   <td className="px-3 py-2.5 whitespace-nowrap text-xs text-(--color-ink-soft)">{formatDate(u.created_at)}</td>
                   <td className="px-3 py-2.5 whitespace-nowrap text-xs text-(--color-ink-soft)">{formatRelative(u.last_seen_at)}</td>
                   <td className="px-4 py-2.5">
                     <div className="flex justify-end gap-1.5 whitespace-nowrap">
-                      <button
-                        onClick={() => setSelectedId(selectedId === u.id ? null : u.id)}
-                        className={buttonClass}
-                      >
-                        피드 관리
-                      </button>
                       {!isMe && u.status !== 'active' && (
                         <button
                           onClick={() => change(u, { status: 'active' })}
@@ -190,9 +181,6 @@ export default function UsersPanel() {
         </table>
       </div>
 
-      {selectedUser && (
-        <UserFeedsPanel key={selectedUser.id} user={selectedUser} onClose={() => setSelectedId(null)} onChanged={load} />
-      )}
     </div>
   );
 }
