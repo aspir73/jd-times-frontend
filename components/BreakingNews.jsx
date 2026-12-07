@@ -40,7 +40,7 @@ function timeAgo(ms) {
   return `${Math.floor(min / 60)}시간 ${min % 60}분 전 감지`;
 }
 
-/** 알림 켜기/끄기 버튼 — 속보가 없으면 카드가 통째로 안 보이므로 대시보드 상단(새로고침 옆)에 따로 둔다 */
+/** 알림 켜기/끄기 버튼 — 속보가 없으면 카드가 통째로 안 보이므로 맨 위 앱 바에 종 아이콘으로 따로 둔다 */
 export function PushToggle() {
   const [state, setState] = useState('checking'); // checking | unsupported | off | on | denied | busy
   const [msg, setMsg] = useState('');
@@ -101,35 +101,54 @@ export function PushToggle() {
     }
   };
 
-  const base =
-    'min-h-8 rounded-full border px-3 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default';
-  let button = null;
-  if (state === 'on') {
-    button = (
-      <button onClick={disable} className={`${base} border-(--color-stamp-red)/40 text-(--color-stamp-red) hover:bg-(--color-stamp-red)/5`}>
-        🔔 속보 알림 켜짐
-      </button>
-    );
-  } else if (state === 'off' || state === 'busy') {
-    button = (
-      <button
-        onClick={enable}
-        disabled={state === 'busy'}
-        className={`${base} border-(--color-rule) text-(--color-ink) hover:border-(--color-stamp-red) hover:text-(--color-stamp-red)`}
-      >
-        🔕 속보 알림 켜기
-      </button>
-    );
-  } else if (state === 'denied') {
-    button = <span className="text-xs text-(--color-ink-soft)">알림이 차단돼 있어요 — 브라우저 설정에서 이 사이트 알림을 허용해 주세요</span>;
-  } else if (state === 'unsupported') {
-    button = <span className="text-xs text-(--color-ink-soft)">이 브라우저는 푸시 알림을 지원하지 않습니다 (홈 화면에 설치한 앱에서 켜 주세요)</span>;
-  }
+  // 맨 위 앱 바의 종 아이콘 (2026-12-08 시안 A · 한 줄 툴바). 안내 문구는 아이콘 아래 작은 말풍선으로 잠깐 보여 준다.
+  const on = state === 'on';
+  const blocked = state === 'denied' || state === 'unsupported';
+  const label = on
+    ? '속보 알림 켜짐 (누르면 끄기)'
+    : state === 'denied'
+      ? '알림이 차단돼 있어요'
+      : state === 'unsupported'
+        ? '이 브라우저는 푸시 알림을 지원하지 않아요'
+        : '속보 알림 켜기';
+  const onClick = () => {
+    if (on) return disable();
+    if (state === 'denied') return setMsg('알림이 차단돼 있어요 — 브라우저 설정에서 이 사이트 알림을 허용해 주세요');
+    if (state === 'unsupported') return setMsg('이 브라우저는 푸시 알림을 지원하지 않습니다 (홈 화면에 설치한 앱에서 켜 주세요)');
+    return enable();
+  };
+
+  useEffect(() => {
+    if (!msg) return undefined;
+    const t = setTimeout(() => setMsg(''), 5000);
+    return () => clearTimeout(t);
+  }, [msg]);
+
+  if (state === 'checking') return <span className="inline-block h-11 w-11" aria-hidden />;
 
   return (
-    <div className="flex flex-col items-end gap-1">
-      {button}
-      {msg && <span className="text-[11px] text-(--color-ink-soft)">{msg}</span>}
+    <div className="relative">
+      <button
+        onClick={onClick}
+        disabled={state === 'busy'}
+        aria-label={label}
+        aria-pressed={on}
+        title={label}
+        className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
+          on ? 'text-(--color-stamp-red) hover:bg-(--color-stamp-red)/5' : 'text-(--color-ink-soft) hover:bg-(--color-ink)/5 hover:text-(--color-ink)'
+        } ${blocked ? 'opacity-60' : ''}`}
+      >
+        <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          {!on && <path d="M3 3l18 18" />}
+        </svg>
+      </button>
+      {msg && (
+        <span role="status" className="absolute right-0 top-full z-20 mt-1 w-56 rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-3 py-2 text-xs leading-relaxed text-(--color-ink) shadow-sm">
+          {msg}
+        </span>
+      )}
     </div>
   );
 }

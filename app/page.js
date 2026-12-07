@@ -11,6 +11,7 @@ import ClusterListItem from '@/components/ClusterListItem';
 import TodayNews from '@/components/TodayNews';
 import CeoReport from '@/components/CeoReport';
 import TodayDashboard from '@/components/TodayDashboard';
+import { PushToggle } from '@/components/BreakingNews';
 import { useAuth } from '@/components/AuthProvider';
 import FeedManagerSheet from '@/components/feeds/FeedManagerSheet';
 import {
@@ -427,6 +428,8 @@ export default function Home() {
   }, []);
 
   const staleRetryRef = useRef(null);
+  // 새로고침하면 대시보드를 다시 그려 보던 지난 회차 선택을 풀고 최신 회차로 돌아간다
+  const [dashboardView, setDashboardView] = useState(0);
   const loadDashboardRef = useRef(null);
   const loadDashboard = useCallback(async ({ force = false, quiet = false } = {}) => {
     if (!quiet) setDashboardLoading(true);
@@ -609,6 +612,27 @@ export default function Home() {
               {pageMode === 'today' ? 'Today News' : pageMode === 'ceo' ? 'Top 10 전략 인사이트' : scopeLabel}
             </h2>
           </div>
+          {pageMode === 'today' && isAdmin ? (
+            // 속보 알림·새로고침은 아이콘으로 앱 바에 (2026-12-08 시안 A · 한 줄 툴바)
+            <div className="-my-2 -mr-2 flex shrink-0 items-center self-center">
+              <PushToggle />
+              <button
+                onClick={() => {
+                  setDashboardView((v) => v + 1);
+                  loadDashboard({ force: true });
+                }}
+                disabled={dashboardLoading}
+                aria-label="새로고침"
+                title="새로고침"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-(--color-ink-soft) hover:bg-(--color-ink)/5 hover:text-(--color-ink) transition-colors cursor-pointer disabled:cursor-default"
+              >
+                <svg aria-hidden width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={dashboardLoading ? 'animate-spin' : ''}>
+                  <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+                  <path d="M21 3v5h-5" />
+                </svg>
+              </button>
+            </div>
+          ) : (
           <span className="shrink-0 font-(family-name:--font-mono) text-xs text-(--color-ink-faint)">
             {pageMode === 'today'
               ? `스크랩 ${pickedCount}건`
@@ -616,16 +640,17 @@ export default function Home() {
                 ? ''
                 : `${visibleClusters.length}건 표시 중`}
           </span>
+          )}
         </header>
 
         {pageMode === 'today' ? (
           <>
           {isAdmin && (
             <TodayDashboard
+              key={dashboardView}
               data={dashboard}
               loading={dashboardLoading}
               error={dashboardError}
-              onRefresh={() => loadDashboard({ force: true })}
             />
           )}
           <TodayNews

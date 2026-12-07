@@ -5,14 +5,14 @@
  * 데이터: GET /api/admin/today-dashboard → { run(가장 최근 회차), runs(최근 회차들, 최신순) }
  *   (구글 시트 "Today 대시보드" 탭, 하루 3번 07:00·12:00·16:30 KST Claude 예약 작업이 만든다)
  * 만드는 순서는 주요 뉴스 → 오늘의 뉴스(Top10) → 뉴스 요약이고, 보여 주는 순서는
- *   회차 탭 → 긴급 속보(2026-12-07, 매시 감지 · 푸시 알림) → 핵심 브리핑(어두운 박스) → 꼭 볼 기사 Top 10(1위 큰 카드 · 2~3위 카드 · 4~10위 목록)
+ *   회차 탭(오전·낮·오후 세그먼트, 알림·새로고침은 앱 바 아이콘 — 2026-12-08 시안 A) → 긴급 속보(2026-12-07, 매시 감지 · 푸시 알림) → 핵심 브리핑(어두운 박스) → 꼭 볼 기사 Top 10(1위 큰 카드 · 2~3위 카드 · 4~10위 목록)
  *   → 분야별 뉴스(분야마다 접기/펴기, Top 10 기사엔 순위 표시) → 내 스크랩.
  * 시트 '섹션' 값('요약'·'오늘의 뉴스'·'주요 뉴스')은 내부 키라 그대로 둔다.
  */
 import { useCallback, useMemo, useState } from 'react';
 import { safeHref } from '@/lib/safeLink';
 import Sheet from '@/components/feeds/Sheet';
-import BreakingNews, { PushToggle } from '@/components/BreakingNews';
+import BreakingNews from '@/components/BreakingNews';
 
 // 분야 순서 (사용자 지정, 2026-12-06)
 const CATEGORY_ORDER = [
@@ -27,9 +27,9 @@ const CATEGORY_ORDER = [
 
 // 하루 생성 회차. 예약 작업은 정각보다 몇 분 늦게 끝나므로 시각 구간으로 회차를 정한다.
 const SLOTS = [
-  { label: '07:00', start: 0, end: 10 * 60 },
-  { label: '12:00', start: 10 * 60, end: 14 * 60 + 30 },
-  { label: '16:30', start: 14 * 60 + 30, end: 24 * 60 },
+  { label: '07:00', name: '오전', start: 0, end: 10 * 60 },
+  { label: '12:00', name: '낮', start: 10 * 60, end: 14 * 60 + 30 },
+  { label: '16:30', name: '오후', start: 14 * 60 + 30, end: 24 * 60 },
 ];
 const SLOT_START = { '07:00': 7 * 60, '12:00': 12 * 60, '16:30': 16 * 60 + 30 };
 
@@ -45,11 +45,11 @@ function shortDateTime(value) {
   return m ? `${Number(m[2])}/${Number(m[3])} ${m[4]}` : value || '';
 }
 
-/** '2026-12-07' → '12/7 (월)' */
-function dayLabel(date) {
+/** '2026-12-07' → '12월 7일 일요일' */
+function longDayLabel(date) {
   const [y, mo, d] = date.split('-').map(Number);
   const wd = ['일', '월', '화', '수', '목', '금', '토'][new Date(Date.UTC(y, mo - 1, d)).getUTCDay()];
-  return `${mo}/${d} (${wd})`;
+  return `${mo}월 ${d}일 ${wd}요일`;
 }
 
 /** 지금 한국 날짜·분 */
@@ -61,6 +61,19 @@ function nowKst() {
 /** 회차가 보는 수집 범위 — 오전 회차(10시 전)는 전날 16:00부터, 나머지는 지난 12시간 (2026-12-06 사용자 요청) */
 function windowLabel(generatedAt) {
   return (parseKst(generatedAt)?.minutes ?? 0) < 10 * 60 ? '전날 16:00 이후' : '지난 12시간';
+}
+
+/** 핵심 브리핑 박스 맨 위 한 줄: '12월 7일 일요일 · 16:38' ··· '지난 12시간 기준' (2026-12-08 시안 A) */
+function RunMeta({ run, isLatest, day, className = '' }) {
+  return (
+    <p className={`flex items-baseline justify-between gap-3 font-(family-name:--font-mono) text-xs ${className}`}>
+      <span>
+        {day && longDayLabel(day)} · {shortDateTime(run.generatedAt).split(' ')[1]}
+        {!isLatest && ' · 지난 회차'}
+      </span>
+      <span className="shrink-0">{windowLabel(run.generatedAt)} 기준</span>
+    </p>
+  );
 }
 
 function itemKey(item) {
@@ -221,7 +234,10 @@ function CopyTopButton({ run }) {
   );
 }
 
-/** 회차 탭: 보고 있는 날의 07:00·12:00·16:30 */
+/**
+ * 회차 탭: 보고 있는 날의 오전·낮·오후 — 화면 너비를 채우는 3칸 세그먼트 (2026-12-08 시안 A · 한 줄 툴바).
+ * 회차가 있으면 실제 생성 시각, 없으면 '예정'·'없음'.
+ */
 function RunTabs({ runs, selected, onSelect }) {
   const day = parseKst(selected.generatedAt)?.date;
   if (!day) return null;
@@ -235,30 +251,34 @@ function RunTabs({ runs, selected, onSelect }) {
     return { ...slot, run, upcoming };
   });
   return (
-    <nav className="flex flex-wrap gap-1.5" aria-label="생성 회차">
-      {slots.map(({ label, run, upcoming }) =>
-        run ? (
+    <nav className="grid grid-cols-3 gap-1 rounded-xl bg-(--color-ink)/[0.06] p-1" aria-label="생성 회차">
+      {slots.map(({ label, name, run, upcoming }) => {
+        if (!run) {
+          return (
+            <span key={label} className="flex min-h-10 items-center justify-center gap-1 rounded-lg text-[13px] text-(--color-ink-faint)">
+              {name} <span className="font-(family-name:--font-mono) text-xs">{upcoming ? '예정' : '없음'}</span>
+            </span>
+          );
+        }
+        const active = run.generatedAt === selected.generatedAt;
+        return (
           <button
             key={label}
             onClick={() => onSelect(run.generatedAt)}
-            aria-pressed={run.generatedAt === selected.generatedAt}
-            className={`min-h-9 rounded-full px-3.5 text-[13px] transition-colors cursor-pointer ${
-              run.generatedAt === selected.generatedAt
-                ? 'bg-(--color-ink) font-bold text-(--color-paper-raised)'
-                : 'border border-(--color-rule) text-(--color-ink-soft) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue)'
+            aria-pressed={active}
+            className={`flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-[13px] transition-colors cursor-pointer ${
+              active
+                ? 'bg-(--color-paper-raised) font-bold text-(--color-ink) shadow-sm'
+                : 'text-(--color-ink-soft) hover:text-(--color-wire-blue)'
             }`}
           >
-            {label}
+            {name}
+            <span className={`font-(family-name:--font-mono) text-xs ${active ? '' : 'text-(--color-ink-faint)'}`}>
+              {shortDateTime(run.generatedAt).split(' ')[1]}
+            </span>
           </button>
-        ) : (
-          <span
-            key={label}
-            className="inline-flex min-h-9 items-center rounded-full border border-dashed border-(--color-rule) px-3.5 text-[13px] text-(--color-ink-faint)"
-          >
-            {label} {upcoming ? '예정' : '없음'}
-          </span>
-        )
-      )}
+        );
+      })}
     </nav>
   );
 }
@@ -426,7 +446,7 @@ function CategorySections({ sections, topRank }) {
   );
 }
 
-export default function TodayDashboard({ data, loading, error, onRefresh }) {
+export default function TodayDashboard({ data, loading, error }) {
   const runs = useMemo(() => data?.runs || (data?.run ? [data.run] : []), [data]);
   const [picked, setPicked] = useState(null);
   const run = runs.find((r) => r.generatedAt === picked) || runs[0] || null;
@@ -437,35 +457,12 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
 
   return (
     <section className="px-4 sm:px-6 pt-5 pb-2 max-w-3xl space-y-8" aria-label="Today News 대시보드">
-      <div className="space-y-2.5 border-b-2 border-(--color-ink) pb-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          {run ? (
-            <RunTabs runs={runs} selected={run} onSelect={setPicked} />
-          ) : (
-            <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:00·16:30) 만듭니다. 오전은 전날 16:00 이후, 낮·오후는 지난 12시간 수집 기사 기준.</p>
-          )}
-          <div className="flex items-start gap-2">
-          <PushToggle />
-          <button
-            onClick={() => {
-              setPicked(null);
-              onRefresh();
-            }}
-            disabled={loading}
-            className="min-h-9 rounded border border-(--color-rule) px-3 text-xs font-medium text-(--color-ink) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) transition-colors cursor-pointer disabled:opacity-50"
-          >
-            새로고침
-          </button>
-          </div>
-        </div>
-        {run && (
-          <p className="font-(family-name:--font-mono) text-xs text-(--color-ink-soft)">
-            {day && dayLabel(day)} {shortDateTime(run.generatedAt).split(' ')[1]} 생성 · {windowLabel(run.generatedAt)} 수집 기사 기준
-            {run.sections.length > 0 && ` · 분야별 ${run.sections.length}건 중 Top ${run.top.length}`}
-            {!isLatest && ' · 지난 회차 보는 중'}
-          </p>
-        )}
-      </div>
+      {/* 회차 탭만 남기고, 알림·새로고침은 맨 위 앱 바 아이콘, 날짜·기준은 핵심 브리핑 박스 안으로 (2026-12-08 시안 A) */}
+      {run ? (
+        <RunTabs runs={runs} selected={run} onSelect={setPicked} />
+      ) : (
+        <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:00·16:30) 만듭니다. 오전은 전날 16:00 이후, 낮·오후는 지난 12시간 수집 기사 기준.</p>
+      )}
 
       {/* 긴급 속보 1건 — 회차와 상관없이 맨 위 (앱이 열려 있으면 3분마다 다시 확인) */}
       <BreakingNews initial={data?.breaking} />
@@ -486,12 +483,10 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
 
       {run && (
         <>
-          {run.summary.length > 0 && (
+          {run.summary.length > 0 ? (
             <div className="rounded-xl bg-(--color-ink) px-5 py-5 sm:px-6 text-(--color-paper-raised)">
-              <div className="mb-3 flex flex-wrap items-baseline gap-x-2.5">
-                <h2 className="font-(family-name:--font-display) text-xl font-bold">핵심 브리핑</h2>
-                <span className="text-xs text-(--color-rule)">{windowLabel(run.generatedAt)} 흐름 {run.summary.length}줄</span>
-              </div>
+              <RunMeta run={run} isLatest={isLatest} day={day} className="mb-2.5 text-(--color-ink-faint)" />
+              <h2 className="mb-3 font-(family-name:--font-display) text-xl font-bold">핵심 브리핑</h2>
               {/* 번호 없이 점으로 — Top 10 순위 숫자와 겹쳐 지저분해 보인다는 의견(2026-12-06) */}
               <ul className="space-y-2 text-[15px] leading-relaxed">
                 {run.summary.map((line, i) => (
@@ -502,6 +497,8 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
                 ))}
               </ul>
             </div>
+          ) : (
+            <RunMeta run={run} isLatest={isLatest} day={day} className="-mt-4 text-(--color-ink-soft)" />
           )}
 
           {run.top.length > 0 && (
