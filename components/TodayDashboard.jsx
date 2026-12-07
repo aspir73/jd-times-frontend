@@ -9,8 +9,9 @@
  *   → 분야별 뉴스(분야마다 접기/펴기, Top 10 기사엔 순위 표시) → 내 스크랩.
  * 시트 '섹션' 값('요약'·'오늘의 뉴스'·'주요 뉴스')은 내부 키라 그대로 둔다.
  */
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { safeHref } from '@/lib/safeLink';
+import Sheet from '@/components/feeds/Sheet';
 
 // 분야 순서 (사용자 지정, 2026-12-06)
 const CATEGORY_ORDER = [
@@ -102,12 +103,120 @@ function Rank({ n, size }) {
   );
 }
 
-function SectionHeading({ title, note }) {
+function SectionHeading({ title, note, action }) {
   return (
     <div className="mb-3.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-b border-(--color-rule) pb-2">
       <h2 className="font-(family-name:--font-display) text-xl font-bold text-(--color-ink)">{title}</h2>
       {note && <span className="text-xs text-(--color-ink-soft)">{note}</span>}
+      {action && <span className="ml-auto self-center">{action}</span>}
     </div>
+  );
+}
+
+/** 회차 시각 → 회차 이름('07:00'·'12:00'·'16:30'). 07:23에 만든 회차도 '07:00'으로 부른다. */
+function slotLabelOf(generatedAt) {
+  const p = parseKst(generatedAt);
+  if (!p) return '';
+  return SLOTS.find((s) => p.minutes >= s.start && p.minutes < s.end)?.label || '';
+}
+
+/**
+ * 메시지 전송용 꼭 볼 기사 문구 (2026-12-07 사용자 요청)
+ *   JD Times 12/7 07:00 기준
+ *   ━━━━━━━━━━━━━━━━
+ *   기사 제목
+ *   링크
+ *   (빈 줄)
+ * 순번 없음. 외신은 시트에 이미 '[외신] 번역 제목'으로 들어 있다.
+ */
+function formatTopMessage(run) {
+  const p = parseKst(run.generatedAt);
+  const [, mo, d] = (p?.date || '').split('-').map(Number);
+  const head = `JD Times ${mo}/${d} ${slotLabelOf(run.generatedAt)} 기준`;
+  const items = run.top.map((item) => [item.title, safeHref(item.link) || ''].filter(Boolean).join('\n'));
+  return [head, '━━━━━━━━━━━━━━━━', '', items.join('\n\n')].join('\n');
+}
+
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+/** 복사 아이콘 → 클립보드에 복사하고 팝업으로 복사된 내용을 보여 준다 */
+function CopyTopButton({ run }) {
+  const [text, setText] = useState(null);
+  const [status, setStatus] = useState('');
+
+  const copy = useCallback(async (value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus('복사했습니다. 메시지 창에 붙여 넣으세요.');
+    } catch {
+      setStatus('자동 복사가 막혀 있습니다. 아래 내용을 길게 눌러 직접 복사해 주세요.');
+    }
+  }, []);
+
+  const open = () => {
+    const value = formatTopMessage(run);
+    setText(value);
+    setStatus('');
+    copy(value);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={open}
+        aria-label="꼭 볼 기사 메시지용으로 복사"
+        title="메시지용으로 복사"
+        className="inline-flex min-h-9 items-center gap-1 rounded border border-(--color-rule) px-2.5 text-xs font-medium text-(--color-ink-soft) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) transition-colors cursor-pointer"
+      >
+        <CopyIcon />
+        복사
+      </button>
+      {text !== null && (
+        <Sheet
+          title="메시지용 복사"
+          subtitle={`꼭 볼 기사 ${run.top.length}건 · 제목과 링크`}
+          onClose={() => setText(null)}
+          wide
+          footer={
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => copy(text)}
+                className="min-h-9 rounded border border-(--color-rule) px-3 text-sm text-(--color-ink) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) cursor-pointer"
+              >
+                다시 복사
+              </button>
+              <button
+                type="button"
+                onClick={() => setText(null)}
+                className="min-h-9 rounded bg-(--color-ink) px-4 text-sm font-medium text-(--color-paper-raised) cursor-pointer"
+              >
+                닫기
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-2 px-5 py-4">
+            {status && <p className="text-xs font-medium text-(--color-wire-blue)">{status}</p>}
+            <textarea
+              readOnly
+              value={text}
+              onFocus={(e) => e.target.select()}
+              rows={Math.min(24, text.split('\n').length + 1)}
+              className="w-full resize-none rounded border border-(--color-rule) bg-(--color-paper) px-3 py-2.5 font-sans text-sm leading-relaxed text-(--color-ink)"
+            />
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }
 
@@ -344,6 +453,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
               <SectionHeading
                 title={`꼭 볼 기사 Top ${run.top.length}`}
                 note={`${shortDateTime(run.generatedAt)} 기준 ${windowLabel(run.generatedAt)}`}
+                action={<CopyTopButton run={run} />}
               />
               <TopTen top={run.top} />
             </div>
