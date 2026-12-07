@@ -23,6 +23,7 @@ export default function Sidebar({
   onAddFeedClick,
   onManageFeedsClick,
   onEditFeedClick,
+  canManageFeeds = true,
   open,
   onClose,
   pageMode,
@@ -126,7 +127,7 @@ export default function Sidebar({
           <span className="font-(family-name:--font-mono) text-[10px] font-semibold uppercase tracking-wider text-(--color-ink-faint)">
             구독 피드 {feeds.length > 0 && feeds.length}
           </span>
-          {feeds.length > 0 && (
+          {canManageFeeds && feeds.length > 0 && (
             <button
               onClick={() => { onManageFeedsClick(); onClose?.(); }}
               className="rounded px-1.5 py-0.5 text-[11px] text-(--color-wire-blue) hover:bg-(--color-wire-blue)/10 cursor-pointer"
@@ -204,7 +205,7 @@ export default function Sidebar({
                               </span>
                             )}
                           </button>
-                          <button
+                          {canManageFeeds && <button
                             onClick={() => { onEditFeedClick(feed); onClose?.(); }}
                             aria-label={`${feed.title} 피드 편집`}
                             title="피드 편집"
@@ -212,7 +213,7 @@ export default function Sidebar({
                             className="shrink-0 px-1.5 py-1 text-(--color-ink-faint) opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70 hover:text-(--color-wire-blue) cursor-pointer text-xs transition-opacity"
                           >
                             ✎
-                          </button>
+                          </button>}
                         </div>
                       );
                     })}
@@ -225,7 +226,8 @@ export default function Sidebar({
       </nav>
 
       <div className="p-3 border-t border-(--color-rule) space-y-3">
-        <div className="grid grid-cols-2 gap-2">
+        {/* 피드 추가·관리는 어드민만 (일반 회원은 어드민이 설정한 피드의 뉴스만 봄) */}
+        {canManageFeeds && <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => { onAddFeedClick(); onClose?.(); }}
             className="rounded border border-(--color-ink) bg-(--color-ink) text-(--color-paper) text-sm py-2 font-medium hover:opacity-90 transition-opacity cursor-pointer"
@@ -238,7 +240,7 @@ export default function Sidebar({
           >
             ⚙ 피드 관리
           </button>
-        </div>
+        </div>}
 
         {user && (
           <div className="flex items-center gap-2 px-1">

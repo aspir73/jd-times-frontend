@@ -27,7 +27,7 @@ function hostOf(url) {
  *
  * initialView: 'list' | 'add' | { edit: feedId } — 사이드바의 ✎나 "+ 피드 추가"에서 바로 해당 화면으로 열 때 사용
  */
-export default function FeedManagerSheet({ feeds, unreadByFeed, initialView = 'list', onCreate, onUpdate, onDelete, onClose }) {
+export default function FeedManagerSheet({ feeds, unreadByFeed, initialView = 'list', onCreate, onUpdate, onDelete, onToggleMemberVisible, onClose }) {
   const [view, setView] = useState(initialView);
   const [filter, setFilter] = useState('');
 
@@ -128,11 +128,11 @@ export default function FeedManagerSheet({ feeds, unreadByFeed, initialView = 'l
                   const kind = getFeedKind(feed);
                   const unread = unreadByFeed?.[feed.id] || 0;
                   return (
-                    <li key={feed.id}>
+                    <li key={feed.id} className="flex items-stretch">
                       <button
                         type="button"
                         onClick={() => setView({ edit: feed.id })}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 text-left hover:bg-(--color-paper-raised) cursor-pointer transition-colors"
+                        className="min-w-0 flex-1 flex items-center gap-3 px-3 py-2.5 text-left hover:bg-(--color-paper-raised) cursor-pointer transition-colors"
                       >
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex items-center gap-2 min-w-0">
@@ -156,6 +156,22 @@ export default function FeedManagerSheet({ feeds, unreadByFeed, initialView = 'l
                         </div>
                         <span className="shrink-0 text-(--color-ink-faint)" aria-hidden="true">›</span>
                       </button>
+                      {/* 어드민 전용: 일반 회원에게 이 피드를 보여 줄지 */}
+                      {onToggleMemberVisible && feed.memberVisible !== undefined && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleMemberVisible(feed, !feed.memberVisible)}
+                          title={feed.memberVisible ? '일반 회원에게 보이는 피드입니다 — 눌러서 숨기기' : '일반 회원에게 숨긴 피드입니다 — 눌러서 공개'}
+                          className={[
+                            'shrink-0 my-2 mr-2 rounded-full border px-2 text-[11px] font-medium cursor-pointer transition-colors',
+                            feed.memberVisible
+                              ? 'border-(--color-wire-blue)/40 text-(--color-wire-blue) hover:bg-(--color-wire-blue)/5'
+                              : 'border-(--color-rule) text-(--color-ink-faint) hover:text-(--color-ink)',
+                          ].join(' ')}
+                        >
+                          {feed.memberVisible ? '회원 공개' : '비공개'}
+                        </button>
+                      )}
                     </li>
                   );
                 })}

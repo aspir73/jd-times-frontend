@@ -21,6 +21,7 @@ import {
   createFeed,
   updateFeed,
   deleteFeed,
+  setMemberFeedVisible,
   setArticleStatus,
   bulkSetArticleStatus,
   addPick,
@@ -551,6 +552,17 @@ export default function Home() {
     [loadData]
   );
 
+  // 어드민: 피드를 일반 회원에게 공개/비공개 (화면은 바로 바꾸고, 실패하면 되돌림)
+  const handleToggleMemberVisible = useCallback(async (feed, visible) => {
+    setFeeds((list) => list.map((f) => (f.id === feed.id ? { ...f, memberVisible: visible } : f)));
+    try {
+      await setMemberFeedVisible(feed.id, visible);
+    } catch (err) {
+      setFeeds((list) => list.map((f) => (f.id === feed.id ? { ...f, memberVisible: !visible } : f)));
+      alert(`회원 공개 설정을 바꾸지 못했습니다: ${err?.message || err}`);
+    }
+  }, []);
+
   const existingCategories = useMemo(
     () => [...new Set(feeds.map((f) => f.category).filter(Boolean))],
     [feeds]
@@ -576,6 +588,7 @@ export default function Home() {
         onAddFeedClick={() => setFeedManagerView('add')}
         onManageFeedsClick={() => setFeedManagerView('list')}
         onEditFeedClick={(feed) => setFeedManagerView({ edit: feed.id })}
+        canManageFeeds={isAdmin}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         pageMode={pageMode}
@@ -701,6 +714,10 @@ export default function Home() {
               <p className="font-(family-name:--font-display) text-lg mb-1">
                 아직 등록된 피드가 없습니다
               </p>
+              {!isAdmin ? (
+                <p className="text-sm text-(--color-ink-soft)">관리자가 피드를 설정하면 여기에 뉴스가 보입니다.</p>
+              ) : (
+              <>
               <p className="text-sm text-(--color-ink-soft) mb-4">
                 왼쪽 메뉴의 &ldquo;피드 추가&rdquo;로 키워드나 언론사를 등록해보세요.
               </p>
@@ -710,6 +727,8 @@ export default function Home() {
               >
                 + 피드 추가하기
               </button>
+              </>
+              )}
             </div>
           )}
 
@@ -752,7 +771,7 @@ export default function Home() {
         )}
       </main>
 
-      {feedManagerView && (
+      {feedManagerView && isAdmin && (
         <FeedManagerSheet
           feeds={feeds}
           unreadByFeed={unreadByFeed}
@@ -760,6 +779,7 @@ export default function Home() {
           onCreate={handleAddFeed}
           onUpdate={handleUpdateFeed}
           onDelete={handleDeleteFeed}
+          onToggleMemberVisible={handleToggleMemberVisible}
           onClose={() => setFeedManagerView(null)}
         />
       )}
