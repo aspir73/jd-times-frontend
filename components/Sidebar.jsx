@@ -28,6 +28,7 @@ export default function Sidebar({
   onClose,
   pageMode,
   onSelectToday,
+  onSelectScraps,
   onSelectCeo,
   pickedCount,
 }) {
@@ -86,6 +87,21 @@ export default function Sidebar({
             ].join(' ')}
           >
             <span>🗞 Today News</span>
+          </button>
+        )}
+
+        {/* 내 스크랩 — Today News(읽는 브리핑)와 성격이 달라 별도 메뉴로 분리 (2026-12-08 사용자 요청) */}
+        {onSelectScraps && (
+          <button
+            onClick={() => { onSelectScraps(); onClose?.(); }}
+            className={[
+              'w-full flex items-center justify-between rounded px-3 py-2 text-sm cursor-pointer transition-colors mb-1',
+              pageMode === 'scraps'
+                ? 'bg-(--color-ink) text-(--color-paper) font-semibold'
+                : 'text-(--color-ink) hover:bg-(--color-rule)/60',
+            ].join(' ')}
+          >
+            <span>📌 내 스크랩</span>
             {pickedCount > 0 && (
               <span className="font-(family-name:--font-mono) text-[11px]">{pickedCount}</span>
             )}

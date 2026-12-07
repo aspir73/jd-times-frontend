@@ -56,9 +56,17 @@ export default function Home() {
 
   const [selected, setSelected] = useState({ type: 'all' });
   // 앱 첫 화면은 Today News (사용자 요청, 2026-12-06). 피드 기사(loadData)는 뒤에서 함께 불러 둔다.
-  const [pageMode, setPageMode] = useState('today'); // 'browse' | 'today' | 'ceo' (ceo 메뉴는 2026-12-08 Today News에 합쳐 숨김 — Top 10 카드의 '전략 인사이트 보기')
+  // 'browse' | 'today' | 'scraps' | 'ceo'
+  // - today: 브리핑 대시보드(어드민만 — 데이터가 /api/admin/today-dashboard). 내 스크랩은 2026-12-08 별도 메뉴(scraps)로 분리.
+  // - ceo 메뉴는 2026-12-08 Today News에 합쳐 숨김 — Top 10 카드의 '전략 인사이트 보기'
+  const [pageMode, setPageMode] = useState('today');
   const { user } = useAuth() || {};
-  const isAdmin = user?.role === 'admin'; // Top 10 전략 인사이트는 어드민만
+  const isAdmin = user?.role === 'admin'; // Today 대시보드·Top 10 전략 인사이트는 어드민만
+  // 회원은 Today 대시보드가 없으므로 첫 화면이 내 스크랩
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 로그인 정보가 온 뒤 한 번 첫 화면을 고른다
+    if (user && !isAdmin) setPageMode((m) => (m === 'today' ? 'scraps' : m));
+  }, [user, isAdmin]);
   // 처음 진입할 때도, "전체 새로고침" 후에도 안 읽은 기사부터 보이도록 기본 탭은 "읽지 않음"
   const [activeFilter, setActiveFilter] = useState(DEFAULT_FILTER);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -277,8 +285,9 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (pageMode !== 'today') return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Today News 진입 시 전체 조회 (기간/날짜 필터는 클라이언트에서 처리)
+    // 사이드바 '내 스크랩' 개수 표시를 위해 Today News에서도 미리 불러 둔다
+    if (pageMode !== 'today' && pageMode !== 'scraps') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 진입 시 전체 조회 (기간/날짜 필터는 클라이언트에서 처리)
     loadPicks();
   }, [pageMode, loadPicks]);
 
@@ -465,8 +474,9 @@ export default function Home() {
   useEffect(() => () => clearTimeout(staleRetryRef.current), []);
 
   useEffect(() => {
-    if (pageMode !== 'today' || !isAdmin) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Today News 탭 진입 시 조회
+    // 내 스크랩에서도 읽는다 — 꼭 볼 기사 자동 스크랩(동기화·표시 아이콘)이 이 응답으로 처리된다
+    if ((pageMode !== 'today' && pageMode !== 'scraps') || !isAdmin) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Today News·내 스크랩 진입 시 조회
     loadDashboard();
   }, [pageMode, isAdmin, loadDashboard]);
 
@@ -594,7 +604,8 @@ export default function Home() {
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         pageMode={pageMode}
-        onSelectToday={() => setPageMode('today')}
+        onSelectToday={isAdmin ? () => setPageMode('today') : undefined}
+        onSelectScraps={() => setPageMode('scraps')}
         pickedCount={pickedCount}
       />
 
@@ -609,7 +620,7 @@ export default function Home() {
               ☰
             </button>
             <h2 className="font-(family-name:--font-display) text-2xl font-bold truncate">
-              {pageMode === 'today' ? 'Today News' : pageMode === 'ceo' ? 'Top 10 전략 인사이트' : scopeLabel}
+              {pageMode === 'today' ? 'Today News' : pageMode === 'scraps' ? '내 스크랩' : pageMode === 'ceo' ? 'Top 10 전략 인사이트' : scopeLabel}
             </h2>
           </div>
           {pageMode === 'today' && isAdmin ? (
@@ -634,8 +645,10 @@ export default function Home() {
             </div>
           ) : (
           <span className="shrink-0 font-(family-name:--font-mono) text-xs text-(--color-ink-faint)">
-            {pageMode === 'today'
-              ? `스크랩 ${pickedCount}건`
+            {pageMode === 'scraps'
+              ? `${pickedCount}건`
+              : pageMode === 'today'
+              ? ''
               : pageMode === 'ceo'
                 ? ''
                 : `${visibleClusters.length}건 표시 중`}
@@ -643,16 +656,14 @@ export default function Home() {
           )}
         </header>
 
-        {pageMode === 'today' ? (
-          <>
-          {isAdmin && (
-            <TodayDashboard
-              key={dashboardView}
-              data={dashboard}
-              loading={dashboardLoading}
-              error={dashboardError}
-            />
-          )}
+        {pageMode === 'today' && isAdmin ? (
+          <TodayDashboard
+            key={dashboardView}
+            data={dashboard}
+            loading={dashboardLoading}
+            error={dashboardError}
+          />
+        ) : pageMode === 'today' || pageMode === 'scraps' ? (
           <TodayNews
             key={pickPeriod}
             picks={picks}
@@ -666,7 +677,6 @@ export default function Home() {
             onReorderPick={handleReorderPick}
             autoPickIds={isAdmin ? dashboard?.autoPick?.autoIds || [] : []}
           />
-          </>
         ) : pageMode === 'ceo' ? (
           <CeoReport
             reports={ceoReports}
