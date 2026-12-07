@@ -18,14 +18,29 @@ function feedPriority(feedTitle) {
 /** 피드 그룹 Map을 우선순위 규칙에 따라 정렬된 배열로 변환 (동순위는 원래 순서 유지) */
 function sortFeedEntries(feedMap) {
   return [...feedMap.entries()].sort((a, b) => {
-    if (a[0] === TOP_GROUP) return -1;
-    if (b[0] === TOP_GROUP) return 1;
+    if (a[0] === AUTO_GROUP) return -1;
+    if (b[0] === AUTO_GROUP) return 1;
     return feedPriority(a[0]) - feedPriority(b[0]);
   });
 }
 
-// 대시보드 최신 회차의 "꼭 볼 기사 Top N"(자동 스크랩)을 모아 맨 위에 순위대로 보여 주는 묶음 키 (2026-12-07 사용자 요청)
-const TOP_GROUP = '__dashboard_top__';
+// 꼭 볼 기사 자동 스크랩을 모아 맨 위에 보여 주는 묶음 키 (2026-12-07 사용자 결정).
+// 순서는 서버 sort_order — 최신 회차가 위, 회차 안은 순위순, 사용자가 끌어서 바꿀 수 있음. 직접 스크랩은 그 아래 피드별로.
+const AUTO_GROUP = '__auto_top__';
+
+/** 꼭 볼 기사 자동 스크랩 표시 아이콘 (화면에만 — 메시지 복사 문구엔 들어가지 않음) */
+function AutoPickIcon() {
+  return (
+    <span
+      role="img"
+      aria-label="꼭 볼 기사 자동 스크랩"
+      title="꼭 볼 기사 자동 스크랩"
+      className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm bg-(--color-stamp-red) text-[10px] leading-none text-(--color-paper-raised) select-none"
+    >
+      ★
+    </span>
+  );
+}
 
 const PERIOD_TABS = [
   { key: 'today', label: '오늘' },
@@ -233,6 +248,8 @@ function ArticleLines({ article, compact }) {
 
 /** 하루치 다이제스트 카드. editable=false면 삭제(✕)/순서조정 버튼을 아예 렌더링하지 않음 (확정된 과거 기록 보호) */
 function DayDigestCard({ dateKey, feedEntries, viewMode, editable, isCopied, onCopy, onRemove, onReorderCommit }) {
+  const hasAuto = feedEntries.some(([k]) => k === AUTO_GROUP);
+  const firstManual = feedEntries.find(([k]) => k !== AUTO_GROUP)?.[0];
   return (
     <section className="rounded-lg border border-(--color-rule) bg-(--color-paper-raised) overflow-hidden">
       <div className="flex items-center justify-between px-5 py-3 border-b border-(--color-rule)">
@@ -251,29 +268,16 @@ function DayDigestCard({ dateKey, feedEntries, viewMode, editable, isCopied, onC
         {feedEntries.map(([feedTitle, articles]) => (
           <div key={feedTitle}>
             {/* 분류 머리말(【보안】 등)은 표시하지 않는다 (2026-12-06 사용자 요청). 묶음·순서 조정 단위는 그대로 */}
-            {feedTitle === TOP_GROUP && (
-              <p className="mb-1.5 text-xs font-semibold text-(--color-wire-blue)">꼭 볼 기사 Top {articles.length} (순위순)</p>
+            {feedTitle === AUTO_GROUP && (
+              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-(--color-stamp-red)">
+                <AutoPickIcon /> 꼭 볼 기사 자동 스크랩 {articles.length}건
+              </p>
+            )}
+            {feedTitle !== AUTO_GROUP && hasAuto && feedTitle === firstManual && (
+              <p className="mb-1.5 border-t border-(--color-rule) pt-3 text-xs font-semibold text-(--color-ink-soft)">직접 스크랩</p>
             )}
 
-            {feedTitle === TOP_GROUP ? (
-              <div className={viewMode === 'list' ? 'space-y-1' : 'space-y-1.5'}>
-                {articles.map((a, i) => (
-                  <div key={a.article_id} className="flex items-start gap-2 py-1">
-                    <span className="mt-0.5 w-4 shrink-0 text-right font-(family-name:--font-mono) text-xs text-(--color-ink-faint)">{i + 1}</span>
-                    {editable && (
-                      <button
-                        onClick={() => onRemove(a.article_id)}
-                        aria-label="스크랩 해제"
-                        className="mt-0.5 shrink-0 text-(--color-ink-faint) hover:text-(--color-stamp-red) cursor-pointer text-xs"
-                      >
-                        ✕
-                      </button>
-                    )}
-                    <ArticleLines article={a} compact={viewMode === 'list'} />
-                  </div>
-                ))}
-              </div>
-            ) : editable ? (
+            {editable ? (
               <ReorderableArticles
                 articles={articles}
                 onReorderCommit={(ids) => onReorderCommit(feedTitle, ids)}
@@ -287,6 +291,7 @@ function DayDigestCard({ dateKey, feedEntries, viewMode, editable, isCopied, onC
                     >
                       ✕
                     </button>
+                    {feedTitle === AUTO_GROUP && <AutoPickIcon />}
                     <ArticleLines article={a} compact={viewMode === 'list'} />
                   </div>
                 )}
@@ -295,6 +300,7 @@ function DayDigestCard({ dateKey, feedEntries, viewMode, editable, isCopied, onC
               <div className={viewMode === 'list' ? 'space-y-2' : 'space-y-3'}>
                 {articles.map((a) => (
                   <div key={a.article_id} className="flex items-start gap-2">
+                    {feedTitle === AUTO_GROUP && <AutoPickIcon />}
                     <ArticleLines article={a} compact={viewMode === 'list'} />
                   </div>
                 ))}
@@ -317,7 +323,7 @@ export default function TodayNews({
   onViewModeChange,
   onRemovePick,
   onReorderPick,
-  topPicks = [],
+  autoPickIds = [],
 }) {
   const [copiedKey, setCopiedKey] = useState(null);
   const [query, setQuery] = useState('');
@@ -368,35 +374,22 @@ export default function TodayNews({
   }, [periodFiltered, query]);
 
   // 다이제스트 날짜별 → 피드 이름별로 그룹핑 (최신 날짜가 위로, 피드는 우선순위 순)
-  // 대시보드 최신 회차 Top N의 순위 (기사ID 또는 링크로 맞춘다)
-  const topRankOf = useMemo(() => {
-    const byId = new Map();
-    const byLink = new Map();
-    topPicks.forEach((t, i) => {
-      if (t?.articleId) byId.set(t.articleId, i);
-      if (t?.link) byLink.set(t.link, i);
-    });
-    return (p) => byId.get(p.article_id) ?? byLink.get(p.link);
-  }, [topPicks]);
+  const autoIdSet = useMemo(() => new Set(autoPickIds), [autoPickIds]);
 
   const groupedByDay = useMemo(() => {
     const byDay = new Map();
     for (const p of searched) {
       if (!byDay.has(p.digestDate)) byDay.set(p.digestDate, new Map());
       const byFeed = byDay.get(p.digestDate);
-      const isTop = p.digestDate === currentOpenDigestDate && topRankOf(p) !== undefined;
-      const feedTitle = isTop ? TOP_GROUP : p.feed_title || p.source || '일반';
+      // 자동 스크랩은 한 묶음으로 맨 위 (서버가 sort_order 순으로 주므로 그 순서 그대로)
+      const feedTitle = autoIdSet.has(p.article_id) ? AUTO_GROUP : p.feed_title || p.source || '일반';
       if (!byFeed.has(feedTitle)) byFeed.set(feedTitle, []);
       byFeed.get(feedTitle).push(p);
-    }
-    for (const feedMap of byDay.values()) {
-      const top = feedMap.get(TOP_GROUP);
-      if (top) top.sort((a, b) => topRankOf(a) - topRankOf(b));
     }
     return [...byDay.entries()]
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([dateKey, feedMap]) => [dateKey, sortFeedEntries(feedMap)]);
-  }, [searched, topRankOf, currentOpenDigestDate]);
+  }, [searched, autoIdSet]);
 
   const topEntry = groupedByDay[0] ?? null;
 

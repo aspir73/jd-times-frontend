@@ -419,8 +419,8 @@ export default function Home() {
     try {
       const data = await getTodayDashboard({ force });
       setDashboard(data);
-      // 새 회차의 Top 10이 내 스크랩에 자동으로 들어갔으면(직전 회차 자동분은 리셋) 스크랩 목록을 다시 읽는다
-      if (data?.autoPick?.added || data?.autoPick?.removed) loadPicks();
+      // 새 회차의 Top 10이 내 스크랩 맨 위에 자동으로 들어갔으면 스크랩 목록을 다시 읽는다
+      if (data?.autoPick?.added) loadPicks();
     } catch (err) {
       setDashboardError(
         err.code === 'APPS_SCRIPT_OUTDATED'
@@ -599,7 +599,7 @@ export default function Home() {
             onViewModeChange={setViewMode}
             onRemovePick={handleRemovePickById}
             onReorderPick={handleReorderPick}
-            topPicks={isAdmin ? dashboard?.run?.top || [] : []}
+            autoPickIds={isAdmin ? dashboard?.autoPick?.autoIds || [] : []}
           />
           </>
         ) : pageMode === 'ceo' ? (
