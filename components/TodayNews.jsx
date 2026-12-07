@@ -100,15 +100,17 @@ function formatMonthLabel(dateKey) {
 
 /** 예시 포맷대로 순수 텍스트 다이제스트 생성 */
 function formatDigestText(dateKey, feedEntries) {
-  const lines = [`□ Today's JD Times (${formatDayLabel(dateKey)})`];
+  // 날짜 줄 아래 굵은 선, 기사(제목+링크)마다 빈 줄 하나로 구분 (2026-12-07 사용자 요청)
+  const lines = [`□ Today's JD Times (${formatDayLabel(dateKey)})`, '━━━━━━━━━━━━━━━━━━━━', ''];
   // 분류 머리말(【보안】·【LG전자】 등)은 넣지 않는다 (2026-12-06 사용자 요청) — 기사 순서는 화면과 같게 유지
   for (const [, articles] of feedEntries) {
     for (const a of articles) {
       lines.push(a.title);
       lines.push(a.link);
+      lines.push('');
     }
   }
-  return lines.join('\n');
+  return lines.join('\n').trimEnd();
 }
 
 /**
