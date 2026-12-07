@@ -12,7 +12,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { safeHref } from '@/lib/safeLink';
 import Sheet from '@/components/feeds/Sheet';
-import BreakingNews from '@/components/BreakingNews';
+import BreakingNews, { PushToggle } from '@/components/BreakingNews';
 
 // 분야 순서 (사용자 지정, 2026-12-06)
 const CATEGORY_ORDER = [
@@ -395,6 +395,8 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
           ) : (
             <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:00·16:30) 만듭니다. 오전은 전날 16:00 이후, 낮·오후는 지난 12시간 수집 기사 기준.</p>
           )}
+          <div className="flex items-start gap-2">
+          <PushToggle />
           <button
             onClick={() => {
               setPicked(null);
@@ -405,6 +407,7 @@ export default function TodayDashboard({ data, loading, error, onRefresh }) {
           >
             새로고침
           </button>
+          </div>
         </div>
         {run && (
           <p className="font-(family-name:--font-mono) text-xs text-(--color-ink-soft)">

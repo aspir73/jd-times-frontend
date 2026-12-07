@@ -40,10 +40,17 @@ function timeAgo(ms) {
   return `${Math.floor(min / 60)}시간 ${min % 60}분 전 감지`;
 }
 
-/** 알림 켜기/끄기 버튼 */
-function PushToggle({ vapidKey }) {
+/** 알림 켜기/끄기 버튼 — 속보가 없으면 카드가 통째로 안 보이므로 대시보드 상단(새로고침 옆)에 따로 둔다 */
+export function PushToggle() {
   const [state, setState] = useState('checking'); // checking | unsupported | off | on | denied | busy
   const [msg, setMsg] = useState('');
+  const [vapidKey, setVapidKey] = useState(null);
+
+  useEffect(() => {
+    getBreaking()
+      .then((r) => setVapidKey(r?.vapidPublicKey || null))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!pushSupported()) return setState('unsupported');
@@ -129,7 +136,6 @@ function PushToggle({ vapidKey }) {
 
 export default function BreakingNews({ initial }) {
   const [breaking, setBreaking] = useState(initial ?? null);
-  const [vapidKey, setVapidKey] = useState(null);
   const [dismissed, setDismissed] = useState('');
 
   useEffect(() => setDismissed(readDismissed()), []);
@@ -154,7 +160,6 @@ export default function BreakingNews({ initial }) {
     try {
       const r = await getBreaking();
       setBreaking(r?.breaking || null);
-      setVapidKey(r?.vapidPublicKey || null);
     } catch {
       // 실패해도 기존 카드 유지
     }
@@ -173,6 +178,9 @@ export default function BreakingNews({ initial }) {
     };
   }, [refresh]);
 
+  // 속보가 없거나 닫았으면 이 항목을 통째로 숨긴다 (2026-12-07 사용자 요청)
+  if (!visible) return null;
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -183,10 +191,9 @@ export default function BreakingNews({ initial }) {
           </span>
           긴급 속보
         </h2>
-        <PushToggle vapidKey={vapidKey} />
       </div>
 
-      {visible ? (
+      {visible && (
         <div className="relative rounded-xl border-2 border-(--color-stamp-red) bg-(--color-stamp-red)/5 px-4 py-4 pr-11 sm:px-5 sm:pr-12">
           <button
             type="button"
@@ -228,17 +235,6 @@ export default function BreakingNews({ initial }) {
             </ul>
           )}
         </div>
-      ) : breaking ? (
-        <p className="rounded-xl border border-dashed border-(--color-rule) px-4 py-3 text-sm text-(--color-ink-soft)">
-          닫은 속보입니다. 새 속보가 감지되면 다시 표시됩니다.{' '}
-          <button type="button" onClick={() => { setDismissed(''); try { localStorage.removeItem(DISMISS_KEY); } catch {} }} className="cursor-pointer underline hover:text-(--color-stamp-red)">
-            다시 보기
-          </button>
-        </p>
-      ) : (
-        <p className="rounded-xl border border-dashed border-(--color-rule) px-4 py-3 text-sm text-(--color-ink-soft)">
-          지금은 긴급 속보가 없습니다. 매시 수집 후 업무 관련 속보(삼성·LG, 스마트홈, 클라우드·데이터센터, 빅테크·중국 AI, 대형 해킹·장애)를 확인합니다.
-        </p>
       )}
     </div>
   );
