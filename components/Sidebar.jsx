@@ -1,18 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/components/AuthProvider';
+import { groupFeedsByDomain } from '@/lib/category';
 
-function groupFeedsByCategory(feeds) {
-  const map = new Map();
-  for (const feed of feeds) {
-    const cat = feed.category || '일반';
-    if (!map.has(cat)) map.set(cat, []);
-    map.get(cat).push(feed);
-  }
-  return map;
-}
+const COLLAPSE_KEY = 'jd-sidebar-collapsed';
 
 export default function Sidebar({
   feeds,
@@ -33,10 +26,59 @@ export default function Sidebar({
   pickedCount,
 }) {
   const { user, logout } = useAuth() || {};
-  const grouped = useMemo(() => groupFeedsByCategory(feeds), [feeds]);
+  const domains = useMemo(() => groupFeedsByDomain(feeds), [feeds]);
+  // 접힘 상태는 기기에 기억 (피드가 늘어 사이드바가 길어져도 보던 대로 열리게)
   const [collapsed, setCollapsed] = useState({});
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(COLLAPSE_KEY) || '{}');
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 저장된 접힘 상태 복원 (SSR 하이드레이션 불일치 방지)
+      if (saved && typeof saved === 'object') setCollapsed(saved);
+    } catch {}
+  }, []);
+  const toggleCollapsed = (key) =>
+    setCollapsed((c) => {
+      const next = { ...c, [key]: !c[key] };
+      try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
 
-  const totalUnread = Object.values(unreadByCategory || {}).reduce((a, b) => a + b, 0);
+  const renderFeed = (feed) => {
+    const isSelectedFeed = pageMode === 'browse' && selected.type === 'feed' && selected.value === feed.id;
+    const feedUnread = unreadByFeed?.[feed.id] || 0;
+    return (
+      <div key={feed.id} className="group flex items-center">
+        <button
+          onClick={() => { onSelect({ type: 'feed', value: feed.id }); onClose?.(); }}
+          className={[
+            'flex-1 min-w-0 flex items-center justify-between rounded px-2 py-1 text-xs cursor-pointer transition-colors',
+            isSelectedFeed
+              ? 'text-(--color-wire-blue) font-semibold'
+              : 'text-(--color-ink-soft) hover:text-(--color-ink)',
+          ].join(' ')}
+          title={feed.title}
+        >
+          <span className="truncate">· {feed.title}</span>
+          {feedUnread > 0 && (
+            <span className="shrink-0 font-(family-name:--font-mono) text-[10px] text-(--color-signal-amber) ml-1">
+              {feedUnread}
+            </span>
+          )}
+        </button>
+        {canManageFeeds && <button
+          onClick={() => { onEditFeedClick(feed); onClose?.(); }}
+          aria-label={`${feed.title} 피드 편집`}
+          title="피드 편집"
+          // 마우스 환경에선 마우스를 올렸을 때만, 터치 환경(hover 없음)에선 항상 보이게
+          className="shrink-0 px-1.5 py-1 text-(--color-ink-faint) opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70 hover:text-(--color-wire-blue) cursor-pointer text-xs transition-opacity"
+        >
+          ✎
+        </button>}
+      </div>
+    );
+  };
+
+  const totalUnread =Object.values(unreadByCategory || {}).reduce((a, b) => a + b, 0);
 
   return (
     <>
@@ -156,84 +198,93 @@ export default function Sidebar({
             </button>
           )}
         </div>
-        <div className="space-y-1">
-          {[...grouped.entries()].map(([category, categoryFeeds]) => {
-            const isCollapsed = collapsed[category];
-            const isSelectedCategory =
-              pageMode === 'browse' && selected.type === 'category' && selected.value === category;
-            const unread = unreadByCategory?.[category] || 0;
-
+        {/* 분야(IT·부동산·골프…) → 주제 → 피드. 카테고리 이름 '분야 / 주제'에서 나눈다 (lib/category.js) */}
+        <div className="space-y-3">
+          {domains.map(({ domain, topics, feeds: domainFeeds }) => {
+            const domainKey = `domain:${domain}`;
+            const isDomainCollapsed = collapsed[domainKey];
+            const isSelectedDomain = pageMode === 'browse' && selected.type === 'domain' && selected.value === domain;
+            const domainUnread = domainFeeds.reduce((sum, f) => sum + (unreadByFeed?.[f.id] || 0), 0);
             return (
-              <div key={category}>
+              <div key={domainKey}>
                 <div className="flex items-center">
                   <button
-                    onClick={() =>
-                      setCollapsed((c) => ({ ...c, [category]: !c[category] }))
-                    }
-                    aria-label={isCollapsed ? '펼치기' : '접기'}
+                    onClick={() => toggleCollapsed(domainKey)}
+                    aria-label={isDomainCollapsed ? `${domain} 펼치기` : `${domain} 접기`}
                     className="w-5 shrink-0 text-(--color-ink-faint) hover:text-(--color-ink) cursor-pointer text-xs"
                   >
-                    {isCollapsed ? '▸' : '▾'}
+                    {isDomainCollapsed ? '▸' : '▾'}
                   </button>
                   <button
-                    onClick={() => { onSelect({ type: 'category', value: category }); onClose?.(); }}
+                    onClick={() => { onSelect({ type: 'domain', value: domain }); onClose?.(); }}
                     className={[
-                      'flex-1 flex items-center justify-between rounded px-2 py-1.5 text-sm cursor-pointer transition-colors',
-                      isSelectedCategory
-                        ? 'bg-(--color-ink) text-(--color-paper) font-semibold'
+                      'flex-1 flex items-center justify-between rounded px-2 py-1.5 text-sm font-bold cursor-pointer transition-colors',
+                      isSelectedDomain
+                        ? 'bg-(--color-ink) text-(--color-paper)'
                         : 'text-(--color-ink) hover:bg-(--color-rule)/60',
                     ].join(' ')}
                   >
-                    <span>{category}</span>
-                    {unread > 0 && (
-                      <span
-                        className={[
-                          'font-(family-name:--font-mono) text-[11px] rounded-full px-1.5',
-                          isSelectedCategory
-                            ? 'text-(--color-paper)'
-                            : 'text-(--color-signal-amber)',
-                        ].join(' ')}
-                      >
-                        {unread}
-                      </span>
-                    )}
+                    <span>{domain}</span>
+                    <span className="flex items-center gap-1.5 font-(family-name:--font-mono) text-[11px] font-normal">
+                      {domainUnread > 0 && (
+                        <span className={isSelectedDomain ? 'text-(--color-paper)' : 'text-(--color-signal-amber)'}>{domainUnread}</span>
+                      )}
+                      <span className={isSelectedDomain ? 'text-(--color-paper)/70' : 'text-(--color-ink-faint)'}>· {domainFeeds.length}</span>
+                    </span>
                   </button>
                 </div>
 
-                {!isCollapsed && (
-                  <div className="ml-5 border-l border-(--color-rule) pl-2 mt-0.5 space-y-0.5">
-                    {categoryFeeds.map((feed) => {
-                      const isSelectedFeed =
-                        pageMode === 'browse' && selected.type === 'feed' && selected.value === feed.id;
-                      const feedUnread = unreadByFeed?.[feed.id] || 0;
+                {!isDomainCollapsed && (
+                  <div className="ml-2 mt-0.5 space-y-0.5">
+                    {topics.map(({ topic, category, feeds: topicFeeds }) => {
+                      if (topic === null) {
+                        return (
+                          <div key={category} className="ml-3 border-l border-(--color-rule) pl-2 space-y-0.5">
+                            {topicFeeds.map(renderFeed)}
+                          </div>
+                        );
+                      }
+                      const isCollapsed = collapsed[category];
+                      const isSelectedCategory =
+                        pageMode === 'browse' && selected.type === 'category' && selected.value === category;
+                      const unread = unreadByCategory?.[category] || 0;
                       return (
-                        <div key={feed.id} className="group flex items-center">
-                          <button
-                            onClick={() => { onSelect({ type: 'feed', value: feed.id }); onClose?.(); }}
-                            className={[
-                              'flex-1 min-w-0 flex items-center justify-between rounded px-2 py-1 text-xs cursor-pointer transition-colors',
-                              isSelectedFeed
-                                ? 'text-(--color-wire-blue) font-semibold'
-                                : 'text-(--color-ink-soft) hover:text-(--color-ink)',
-                            ].join(' ')}
-                            title={feed.title}
-                          >
-                            <span className="truncate">· {feed.title}</span>
-                            {feedUnread > 0 && (
-                              <span className="shrink-0 font-(family-name:--font-mono) text-[10px] text-(--color-signal-amber) ml-1">
-                                {feedUnread}
-                              </span>
-                            )}
-                          </button>
-                          {canManageFeeds && <button
-                            onClick={() => { onEditFeedClick(feed); onClose?.(); }}
-                            aria-label={`${feed.title} 피드 편집`}
-                            title="피드 편집"
-                            // 마우스 환경에선 마우스를 올렸을 때만, 터치 환경(hover 없음)에선 항상 보이게
-                            className="shrink-0 px-1.5 py-1 text-(--color-ink-faint) opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-70 hover:text-(--color-wire-blue) cursor-pointer text-xs transition-opacity"
-                          >
-                            ✎
-                          </button>}
+                        <div key={category}>
+                          <div className="flex items-center">
+                            <button
+                              onClick={() => toggleCollapsed(category)}
+                              aria-label={isCollapsed ? '펼치기' : '접기'}
+                              className="w-5 shrink-0 text-(--color-ink-faint) hover:text-(--color-ink) cursor-pointer text-xs"
+                            >
+                              {isCollapsed ? '▸' : '▾'}
+                            </button>
+                            <button
+                              onClick={() => { onSelect({ type: 'category', value: category }); onClose?.(); }}
+                              className={[
+                                'flex-1 flex items-center justify-between rounded px-2 py-1 text-sm cursor-pointer transition-colors',
+                                isSelectedCategory
+                                  ? 'bg-(--color-ink) text-(--color-paper) font-semibold'
+                                  : 'text-(--color-ink) hover:bg-(--color-rule)/60',
+                              ].join(' ')}
+                            >
+                              <span>{topic}</span>
+                              {unread > 0 && (
+                                <span
+                                  className={[
+                                    'font-(family-name:--font-mono) text-[11px] rounded-full px-1.5',
+                                    isSelectedCategory ? 'text-(--color-paper)' : 'text-(--color-signal-amber)',
+                                  ].join(' ')}
+                                >
+                                  {unread}
+                                </span>
+                              )}
+                            </button>
+                          </div>
+                          {!isCollapsed && (
+                            <div className="ml-5 border-l border-(--color-rule) pl-2 mt-0.5 space-y-0.5">
+                              {topicFeeds.map(renderFeed)}
+                            </div>
+                          )}
                         </div>
                       );
                     })}

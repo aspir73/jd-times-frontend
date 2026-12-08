@@ -1,3 +1,4 @@
+import { groupFeedsByDomain } from '@/lib/category';
 import { extractQueryFromUrl, parseQuery } from '@/lib/googleNewsQuery';
 import { MEDIA_PRESETS } from '@/lib/api';
 
@@ -22,12 +23,11 @@ export function getFeedKind(feed) {
   return { key: 'rss', label: 'RSS' };
 }
 
+/** 카테고리별 묶음 — 분야·주제 순서대로 (lib/category.js) */
 export function groupByCategory(feeds) {
   const map = new Map();
-  for (const feed of feeds) {
-    const cat = feed.category || '일반';
-    if (!map.has(cat)) map.set(cat, []);
-    map.get(cat).push(feed);
+  for (const d of groupFeedsByDomain(feeds)) {
+    for (const t of d.topics) map.set(t.category, t.feeds);
   }
   return map;
 }

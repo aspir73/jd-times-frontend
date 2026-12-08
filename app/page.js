@@ -14,6 +14,7 @@ import TodayDashboard from '@/components/TodayDashboard';
 import { PushToggle } from '@/components/BreakingNews';
 import { useAuth } from '@/components/AuthProvider';
 import FeedManagerSheet from '@/components/feeds/FeedManagerSheet';
+import { inDomain, sortCategories } from '@/lib/category';
 import {
   getFeeds,
   getClusters,
@@ -167,6 +168,9 @@ export default function Home() {
 
   // 1) 사이드바에서 선택한 카테고리/피드로 범위 축소
   const scopedClusters = useMemo(() => {
+    if (selected.type === 'domain') {
+      return clusters.filter((c) => inDomain(c.primaryArticle.category, selected.value));
+    }
     if (selected.type === 'category') {
       return clusters.filter((c) => c.primaryArticle.category === selected.value);
     }
@@ -593,14 +597,14 @@ export default function Home() {
   }, []);
 
   const existingCategories = useMemo(
-    () => [...new Set(feeds.map((f) => f.category).filter(Boolean))],
+    () => sortCategories(feeds.map((f) => f.category).filter(Boolean)),
     [feeds]
   );
 
   const scopeLabel =
     selected.type === 'all'
       ? '전체 보기'
-      : selected.type === 'category'
+      : selected.type === 'category' || selected.type === 'domain'
         ? selected.value
         : feeds.find((f) => f.id === selected.value)?.title || '피드';
 

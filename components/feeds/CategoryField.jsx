@@ -19,7 +19,7 @@ export default function CategoryField({ value, onChange, categories = [] }) {
 
   return (
     <div>
-      <label className={labelClass}>카테고리</label>
+      <label className={labelClass}>카테고리 <span className="font-normal text-(--color-ink-faint)">— 분야 / 주제</span></label>
       {options.length > 0 && (
         <div className="flex flex-wrap gap-1.5 mb-2">
           {options.map((c) => {
@@ -49,7 +49,7 @@ export default function CategoryField({ value, onChange, categories = [] }) {
           setDraft(e.target.value);
           onChange(e.target.value);
         }}
-        placeholder={options.length > 0 ? '또는 새 카테고리 입력 (비워두면 일반)' : '예: AI/보안 (비워두면 일반)'}
+        placeholder="새 카테고리는 '분야 / 주제' (예: 부동산 / 분당 재건축)"
         className={inputClass}
       />
     </div>

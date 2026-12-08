@@ -5,6 +5,7 @@ import Sheet from './Sheet';
 import FeedAddSheet from './FeedAddSheet';
 import FeedEditSheet from './FeedEditSheet';
 import { KeywordSummary } from './KeywordEditor';
+import { sortCategories } from '@/lib/category';
 import { getFeedKind, getFeedQuery, getFeedTerms, groupByCategory } from './feedInfo';
 
 const KIND_BADGE = {
@@ -31,7 +32,7 @@ export default function FeedManagerSheet({ feeds, unreadByFeed, initialView = 'l
   const [view, setView] = useState(initialView);
   const [filter, setFilter] = useState('');
 
-  const categories = useMemo(() => [...new Set(feeds.map((f) => f.category).filter(Boolean))], [feeds]);
+  const categories = useMemo(() => sortCategories(feeds.map((f) => f.category).filter(Boolean)), [feeds]);
 
   const filtered = useMemo(() => {
     const q = filter.trim().toLowerCase();
