@@ -11,7 +11,8 @@
  * 시트 '섹션' 값('요약'·'오늘의 뉴스'·'주요 뉴스')은 내부 키라 그대로 둔다.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { safeHref } from '@/lib/safeLink';
+import { safeHref, cleanShareHref } from '@/lib/safeLink';
+import { API_BASE } from '@/lib/api';
 import Sheet from '@/components/feeds/Sheet';
 import BreakingNews from '@/components/BreakingNews';
 
@@ -136,6 +137,15 @@ function slotLabelOf(generatedAt) {
 }
 
 /**
+ * 메시지에 넣을 링크 (2026-12-09 사용자 요청: 긴 주소 때문에 알아보기 어려움).
+ * 서버가 shortId를 준 항목은 짧은 링크(https://<서버>/s/<id>, 누르면 원문으로 이동), 아니면 추적 파라미터를 뗀 원래 주소.
+ */
+function shareLink(item) {
+  if (item.shortId) return `${API_BASE.replace(/\/$/, '')}/s/${item.shortId}`;
+  return cleanShareHref(item.link);
+}
+
+/**
  * 메시지 전송용 꼭 볼 기사 문구 (2026-12-07 사용자 요청)
  *   JD Times 12/7 07:00 기준
  *   ━━━━━━━━━━━━━━━━
@@ -148,7 +158,7 @@ function formatTopMessage(run) {
   const p = parseKst(run.generatedAt);
   const [, mo, d] = (p?.date || '').split('-').map(Number);
   const head = `JD Times ${mo}/${d} ${slotLabelOf(run.generatedAt)} 기준`;
-  const items = run.top.map((item) => [item.title, safeHref(item.link) || ''].filter(Boolean).join('\n'));
+  const items = run.top.map((item) => [item.title, shareLink(item)].filter(Boolean).join('\n'));
   return [head, '━━━━━━━━━━━━━━━━', '', items.join('\n\n')].join('\n');
 }
 
