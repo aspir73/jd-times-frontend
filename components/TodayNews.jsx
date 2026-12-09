@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { computeDigestDate, addDaysToDateKey } from '@/lib/digestDate';
-import { safeHref } from '@/lib/safeLink';
+import { safeHref, shareLinkFor } from '@/lib/safeLink';
+import { API_BASE } from '@/lib/api';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -106,7 +107,7 @@ function formatDigestText(dateKey, feedEntries) {
   for (const [, articles] of feedEntries) {
     for (const a of articles) {
       lines.push(a.title);
-      lines.push(a.link);
+      lines.push(shareLinkFor(API_BASE, a.short_id, a.link));
       lines.push('');
     }
   }

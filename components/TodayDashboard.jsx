@@ -11,7 +11,7 @@
  * 시트 '섹션' 값('요약'·'오늘의 뉴스'·'주요 뉴스')은 내부 키라 그대로 둔다.
  */
 import { useCallback, useMemo, useState } from 'react';
-import { safeHref, cleanShareHref } from '@/lib/safeLink';
+import { safeHref, shareLinkFor } from '@/lib/safeLink';
 import { API_BASE } from '@/lib/api';
 import Sheet from '@/components/feeds/Sheet';
 import BreakingNews from '@/components/BreakingNews';
@@ -141,8 +141,7 @@ function slotLabelOf(generatedAt) {
  * 서버가 shortId를 준 항목은 짧은 링크(https://<서버>/s/<id>, 누르면 원문으로 이동), 아니면 추적 파라미터를 뗀 원래 주소.
  */
 function shareLink(item) {
-  if (item.shortId) return `${API_BASE.replace(/\/$/, '')}/s/${item.shortId}`;
-  return cleanShareHref(item.link);
+  return shareLinkFor(API_BASE, item.shortId, item.link);
 }
 
 /**
