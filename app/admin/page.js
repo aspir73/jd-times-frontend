@@ -6,11 +6,13 @@ import { useAuth } from '@/components/AuthProvider';
 import StatsPanel from '@/components/admin/StatsPanel';
 import UsersPanel from '@/components/admin/UsersPanel';
 import FeedsPanel from '@/components/admin/FeedsPanel';
+import ClicksPanel from '@/components/admin/ClicksPanel';
 
 const TABS = [
   { key: 'stats', label: '사용 통계' },
   { key: 'users', label: '사용자 · 관심 RSS' },
   { key: 'feeds', label: '전체 피드 현황' },
+  { key: 'clicks', label: '공유 링크 클릭' },
 ];
 
 export default function AdminPage() {
@@ -70,6 +72,7 @@ export default function AdminPage() {
         {tab === 'stats' && <StatsPanel />}
         {tab === 'users' && <UsersPanel />}
         {tab === 'feeds' && <FeedsPanel />}
+        {tab === 'clicks' && <ClicksPanel />}
       </main>
     </div>
   );
