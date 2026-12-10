@@ -117,7 +117,7 @@ export default function ClicksPanel() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11px] text-(--color-ink-faint) max-w-xl">
           메시지로 공유한 짧은 링크(news-api…/s/…)를 열어 본 횟수입니다. 메신저 링크 미리보기 같은 봇은 &lsquo;봇&rsquo;으로 따로 세어 순위에서 뺍니다.
-          같은 브라우저가 1시간 안에 다시 누른 클릭은 세지 않습니다.
+          같은 브라우저가 1시간 안에 다시 누른 클릭은 세지 않고, 같은 기사를 같은 종류의 앱이 10초 안에 연달아 연 것(대화방 미리보기)은 1번으로 셉니다.
         </p>
         <div className="flex gap-1">
           {RANGES.map((r) => (

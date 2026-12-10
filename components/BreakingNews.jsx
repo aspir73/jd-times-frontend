@@ -164,18 +164,17 @@ function shortDateTimeMs(ms) {
 }
 
 /**
- * 메시지 전송용 속보 문구 (2026-12-10 사용자 요청)
+ * 메시지 전송용 속보 문구 (2026-12-10 사용자 요청) — 관련 보도가 여러 건이어도 대표 기사 1건만.
+ * 대표 기사는 서버가 신뢰도 높은 매체의 내용이 충실한 기사로 골라 준다(representative). 없으면 카드의 맨 위 기사.
  *   JD Times 속보 (12/10 13:05)
  *   ━━━━━━━━━━━━━━━━
  *   기사 제목
  *   링크
- *   (관련 보도가 있으면 같은 형식으로 이어짐)
  */
 function formatBreakingMessage(item) {
   const head = `JD Times 속보 (${shortDateTimeMs(item.detectedAt)})`;
-  const toLine = (a) => [a.title, shareLinkFor(API_BASE, a.shortId, a.link)].filter(Boolean).join('\n');
-  const blocks = [toLine(item), ...(item.related || []).map(toLine)];
-  return [head, '━━━━━━━━━━━━━━━━', '', blocks.join('\n\n')].join('\n');
+  const a = item.representative || item;
+  return [head, '━━━━━━━━━━━━━━━━', '', a.title, shareLinkFor(API_BASE, a.shortId, a.link)].filter((l) => l !== undefined && l !== null).join('\n');
 }
 
 function CopyIcon() {
@@ -223,7 +222,7 @@ function CopyBreakingButton({ item }) {
       {text !== null && (
         <Sheet
           title="메시지용 복사"
-          subtitle={`속보 1건${item.related?.length ? ` · 관련 보도 ${item.related.length}건` : ''}`}
+          subtitle={`대표 기사 1건${item.representative?.source ? ` · ${item.representative.source}` : ''}`}
           onClose={() => setText(null)}
           wide
           footer={
