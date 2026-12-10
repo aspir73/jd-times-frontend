@@ -78,10 +78,23 @@ function formatMonthLabel(dateKey) {
   return `${y}년 ${m}월`;
 }
 
+/**
+ * 메시지 복사 머리말 — 꼭 볼 기사 복사와 같은 모양 'JD Times 12/11 14:05 기준' (2026-12-11 사용자 요청).
+ * 아직 담고 있는 오늘 목록은 복사하는 시각(KST)을 붙이고, 지난 날짜는 날짜만.
+ */
+function digestHead(dateKey, now = Date.now()) {
+  const [, mo, d] = dateKey.split('-').map(Number);
+  const time =
+    dateKey === computeDigestDate(new Date(now).toISOString())
+      ? ` ${new Date(now + 9 * 3600 * 1000).toISOString().slice(11, 16)}`
+      : '';
+  return `JD Times ${mo}/${d}${time} 기준`;
+}
+
 /** 예시 포맷대로 순수 텍스트 다이제스트 생성 */
 function formatDigestText(dateKey, articles) {
-  // 날짜 줄 아래 굵은 선, 기사(제목+링크)마다 빈 줄 하나로 구분 (2026-12-07 사용자 요청)
-  const lines = [`□ Today's JD Times (${formatDayLabel(dateKey)})`, '━━━━━━━━━━━━━━━━━━━━', ''];
+  // 머리말 아래 굵은 선, 기사(제목+링크)마다 빈 줄 하나로 구분 (2026-12-07 사용자 요청)
+  const lines = [digestHead(dateKey), '━━━━━━━━━━━━━━━━', ''];
   // 분류 머리말(【보안】·【LG전자】 등)은 넣지 않는다 (2026-12-06 사용자 요청) — 기사 순서는 화면과 같게 유지
   for (const a of articles) {
     lines.push(a.title);
