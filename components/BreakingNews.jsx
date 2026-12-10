@@ -33,6 +33,23 @@ function pushSupported() {
   return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
 
+// 알림이 안 켜질 때 폰에서 확인할 곳 (2026-12-11: 갤럭시 폰에서 종을 눌러도 아무 반응이 없던 문제)
+const PERMISSION_HELP =
+  '폰 설정 → 애플리케이션 → 사용 중인 브라우저(또는 JD Times) → 알림을 허용하고, 브라우저 설정의 사이트 알림에서도 news.lifedeck.dev를 허용해 주세요.';
+
+/** 브라우저가 답을 주지 않아 버튼이 멈춘 채로 남지 않게, ms가 지나면 message로 실패 처리 */
+function withTimeout(promise, ms, message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function serviceWorkerReady() {
+  return withTimeout(navigator.serviceWorker.ready, 10000, '앱 준비가 끝나지 않았습니다. 앱을 완전히 닫았다가 다시 열어 주세요.');
+}
+
 function timeAgo(ms) {
   if (!ms) return '';
   const min = Math.max(0, Math.round((Date.now() - ms) / 60000));
@@ -65,16 +82,23 @@ export function PushToggle() {
   const enable = async () => {
     if (!vapidKey) return setMsg('서버 알림 설정을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
     setState('busy');
-    setMsg('');
+    setMsg('알림을 켜는 중…');
     try {
-      const perm = await Notification.requestPermission();
+      const perm = await withTimeout(Notification.requestPermission(), 30000, `알림 허용 창에 응답이 없습니다. ${PERMISSION_HELP}`);
       if (perm !== 'granted') {
         setState(perm === 'denied' ? 'denied' : 'off');
+        setMsg(`알림 권한이 허용되지 않았습니다. ${PERMISSION_HELP}`);
         return;
       }
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await serviceWorkerReady();
       let sub = await reg.pushManager.getSubscription();
-      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(vapidKey) });
+      if (!sub) {
+        sub = await withTimeout(
+          reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64urlToBytes(vapidKey) }),
+          20000,
+          `알림 등록에 응답이 없습니다. ${PERMISSION_HELP}`
+        );
+      }
       await subscribePush(sub.toJSON());
       setState('on');
       const r = await testPush().catch(() => null);
@@ -87,8 +111,9 @@ export function PushToggle() {
 
   const disable = async () => {
     setState('busy');
+    setMsg('알림을 끄는 중…');
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await serviceWorkerReady();
       const sub = await reg.pushManager.getSubscription();
       if (sub) {
         await unsubscribePush(sub.endpoint).catch(() => {});
@@ -114,14 +139,14 @@ export function PushToggle() {
         : '속보 알림 켜기';
   const onClick = () => {
     if (on) return disable();
-    if (state === 'denied') return setMsg('알림이 차단돼 있어요 — 브라우저 설정에서 이 사이트 알림을 허용해 주세요');
+    if (state === 'denied') return setMsg(`알림이 차단돼 있어요. ${PERMISSION_HELP}`);
     if (state === 'unsupported') return setMsg('이 브라우저는 푸시 알림을 지원하지 않습니다 (홈 화면에 설치한 앱에서 켜 주세요)');
     return enable();
   };
 
   useEffect(() => {
     if (!msg) return undefined;
-    const t = setTimeout(() => setMsg(''), 5000);
+    const t = setTimeout(() => setMsg(''), Math.max(5000, msg.length * 120)); // 긴 안내는 더 오래
     return () => clearTimeout(t);
   }, [msg]);
 
