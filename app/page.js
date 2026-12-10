@@ -321,7 +321,7 @@ export default function Home() {
 
       try {
         if (next) {
-          await addPick({
+          const saved = await addPick({
             articleId: article.articleId,
             title: article.title,
             link: article.link,
@@ -330,6 +330,14 @@ export default function Home() {
             feedTitle: article.feedTitle,
             pubDate: article.pubDate,
           });
+          // 서버가 저장한 제목(번역)·원문 주소·짧은 링크 ID를 바로 반영 — 새로고침 전에 복사해도 짧은 링크가 나가게
+          setPicks((prev) =>
+            prev.map((p) =>
+              p.article_id === article.articleId
+                ? { ...p, title: saved.title || p.title, link: saved.link || p.link, short_id: saved.short_id || null }
+                : p
+            )
+          );
         } else {
           await removePick(article.articleId);
         }
