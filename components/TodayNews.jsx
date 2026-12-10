@@ -8,27 +8,6 @@ import { API_BASE } from '@/lib/api';
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Today News 다이제스트 안에서 피드 그룹이 나열되는 우선순위 (숫자가 작을수록 먼저 표시)
-const FEED_PRIORITY = ['보안', 'LG전자'];
-
-function feedPriority(feedTitle) {
-  const idx = FEED_PRIORITY.indexOf(feedTitle);
-  return idx === -1 ? FEED_PRIORITY.length : idx;
-}
-
-/** 피드 그룹 Map을 우선순위 규칙에 따라 정렬된 배열로 변환 (동순위는 원래 순서 유지) */
-function sortFeedEntries(feedMap) {
-  return [...feedMap.entries()].sort((a, b) => {
-    if (a[0] === AUTO_GROUP) return -1;
-    if (b[0] === AUTO_GROUP) return 1;
-    return feedPriority(a[0]) - feedPriority(b[0]);
-  });
-}
-
-// 꼭 볼 기사 자동 스크랩을 모아 맨 위에 보여 주는 묶음 키 (2026-12-07 사용자 결정).
-// 순서는 서버 sort_order — 최신 회차가 위, 회차 안은 순위순, 사용자가 끌어서 바꿀 수 있음. 직접 스크랩은 그 아래 피드별로.
-const AUTO_GROUP = '__auto_top__';
-
 /** 꼭 볼 기사 자동 스크랩 표시 아이콘 (화면에만 — 메시지 복사 문구엔 들어가지 않음) */
 function AutoPickIcon() {
   return (
@@ -100,16 +79,14 @@ function formatMonthLabel(dateKey) {
 }
 
 /** 예시 포맷대로 순수 텍스트 다이제스트 생성 */
-function formatDigestText(dateKey, feedEntries) {
+function formatDigestText(dateKey, articles) {
   // 날짜 줄 아래 굵은 선, 기사(제목+링크)마다 빈 줄 하나로 구분 (2026-12-07 사용자 요청)
   const lines = [`□ Today's JD Times (${formatDayLabel(dateKey)})`, '━━━━━━━━━━━━━━━━━━━━', ''];
   // 분류 머리말(【보안】·【LG전자】 등)은 넣지 않는다 (2026-12-06 사용자 요청) — 기사 순서는 화면과 같게 유지
-  for (const [, articles] of feedEntries) {
-    for (const a of articles) {
-      lines.push(a.title);
-      lines.push(shareLinkFor(API_BASE, a.short_id, a.link));
-      lines.push('');
-    }
+  for (const a of articles) {
+    lines.push(a.title);
+    lines.push(shareLinkFor(API_BASE, a.short_id, a.link));
+    lines.push('');
   }
   return lines.join('\n').trimEnd();
 }
@@ -244,9 +221,7 @@ function ArticleLines({ article, compact }) {
 }
 
 /** 하루치 다이제스트 카드. editable=false면 삭제(✕)/순서조정 버튼을 아예 렌더링하지 않음 (확정된 과거 기록 보호) */
-function DayDigestCard({ dateKey, feedEntries, viewMode, editable, isCopied, onCopy, onRemove, onReorderCommit }) {
-  const hasAuto = feedEntries.some(([k]) => k === AUTO_GROUP);
-  const firstManual = feedEntries.find(([k]) => k !== AUTO_GROUP)?.[0];
+function DayDigestCard({ dateKey, articles, viewMode, editable, isCopied, onCopy, onRemove, onReorderCommit }) {
   return (
     <section className="rounded-lg border border-(--color-rule) bg-(--color-paper-raised) overflow-hidden">
       <div className="flex items-center justify-between px-5 py-3 border-b border-(--color-rule)">
@@ -254,57 +229,44 @@ function DayDigestCard({ dateKey, feedEntries, viewMode, editable, isCopied, onC
           □ Today&apos;s JD Times ({formatDayLabel(dateKey)})
         </h3>
         <button
-          onClick={() => onCopy(dateKey, feedEntries)}
+          onClick={() => onCopy(dateKey, articles)}
           className="shrink-0 rounded border border-(--color-rule) px-3 py-1 text-xs font-medium text-(--color-ink) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) transition-colors cursor-pointer"
         >
           {isCopied ? '복사됨 ✓' : '📋 메시지로 복사'}
         </button>
       </div>
 
-      <div className={viewMode === 'list' ? 'px-5 py-3 space-y-4' : 'px-5 py-4 space-y-5'}>
-        {feedEntries.map(([feedTitle, articles]) => (
-          <div key={feedTitle}>
-            {/* 분류 머리말(【보안】 등)은 표시하지 않는다 (2026-12-06 사용자 요청). 묶음·순서 조정 단위는 그대로 */}
-            {feedTitle === AUTO_GROUP && (
-              <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-(--color-stamp-red)">
-                <AutoPickIcon /> 꼭 볼 기사 자동 스크랩 {articles.length}건
-              </p>
-            )}
-            {feedTitle !== AUTO_GROUP && hasAuto && feedTitle === firstManual && (
-              <p className="mb-1.5 border-t border-(--color-rule) pt-3 text-xs font-semibold text-(--color-ink-soft)">직접 스크랩</p>
-            )}
-
-            {editable ? (
-              <ReorderableArticles
-                articles={articles}
-                onReorderCommit={(ids) => onReorderCommit(feedTitle, ids)}
-                renderItem={(a, dragProps) => (
-                  <div className={viewMode === 'list' ? 'flex items-start gap-2 py-1' : 'flex items-start gap-2 py-1.5'}>
-                    <DragHandle onPointerDown={dragProps.onPointerDown} />
-                    <button
-                      onClick={() => onRemove(a.article_id)}
-                      aria-label="스크랩 해제"
-                      className="mt-0.5 shrink-0 text-(--color-ink-faint) hover:text-(--color-stamp-red) cursor-pointer text-xs"
-                    >
-                      ✕
-                    </button>
-                    {feedTitle === AUTO_GROUP && <AutoPickIcon />}
-                    <ArticleLines article={a} compact={viewMode === 'list'} />
-                  </div>
-                )}
-              />
-            ) : (
-              <div className={viewMode === 'list' ? 'space-y-2' : 'space-y-3'}>
-                {articles.map((a) => (
-                  <div key={a.article_id} className="flex items-start gap-2">
-                    {feedTitle === AUTO_GROUP && <AutoPickIcon />}
-                    <ArticleLines article={a} compact={viewMode === 'list'} />
-                  </div>
-                ))}
+      <div className={viewMode === 'list' ? 'px-5 py-3' : 'px-5 py-4'}>
+        {/* 자동 스크랩(★)과 직접 스크랩을 나누지 않고 한 목록으로 — 어디로든 끌어 옮길 수 있다 (2026-12-11 사용자 요청) */}
+        {editable ? (
+          <ReorderableArticles
+            articles={articles}
+            onReorderCommit={onReorderCommit}
+            renderItem={(a, dragProps) => (
+              <div className={viewMode === 'list' ? 'flex items-start gap-2 py-1' : 'flex items-start gap-2 py-1.5'}>
+                <DragHandle onPointerDown={dragProps.onPointerDown} />
+                <button
+                  onClick={() => onRemove(a.article_id)}
+                  aria-label="스크랩 해제"
+                  className="mt-0.5 shrink-0 text-(--color-ink-faint) hover:text-(--color-stamp-red) cursor-pointer text-xs"
+                >
+                  ✕
+                </button>
+                {a.isAuto && <AutoPickIcon />}
+                <ArticleLines article={a} compact={viewMode === 'list'} />
               </div>
             )}
+          />
+        ) : (
+          <div className={viewMode === 'list' ? 'space-y-2' : 'space-y-3'}>
+            {articles.map((a) => (
+              <div key={a.article_id} className="flex items-start gap-2">
+                {a.isAuto && <AutoPickIcon />}
+                <ArticleLines article={a} compact={viewMode === 'list'} />
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
     </section>
   );
@@ -370,22 +332,16 @@ export default function TodayNews({
     return periodFiltered.filter((p) => (p.title || '').toLowerCase().includes(q));
   }, [periodFiltered, query]);
 
-  // 다이제스트 날짜별 → 피드 이름별로 그룹핑 (최신 날짜가 위로, 피드는 우선순위 순)
+  // 다이제스트 날짜별로 묶는다 (최신 날짜가 위로). 하루 안의 순서는 서버 sort_order 그대로
   const autoIdSet = useMemo(() => new Set(autoPickIds), [autoPickIds]);
 
   const groupedByDay = useMemo(() => {
     const byDay = new Map();
     for (const p of searched) {
-      if (!byDay.has(p.digestDate)) byDay.set(p.digestDate, new Map());
-      const byFeed = byDay.get(p.digestDate);
-      // 자동 스크랩은 한 묶음으로 맨 위 (서버가 sort_order 순으로 주므로 그 순서 그대로)
-      const feedTitle = autoIdSet.has(p.article_id) ? AUTO_GROUP : p.feed_title || p.source || '일반';
-      if (!byFeed.has(feedTitle)) byFeed.set(feedTitle, []);
-      byFeed.get(feedTitle).push(p);
+      if (!byDay.has(p.digestDate)) byDay.set(p.digestDate, []);
+      byDay.get(p.digestDate).push({ ...p, isAuto: autoIdSet.has(p.article_id) });
     }
-    return [...byDay.entries()]
-      .sort((a, b) => b[0].localeCompare(a[0]))
-      .map(([dateKey, feedMap]) => [dateKey, sortFeedEntries(feedMap)]);
+    return [...byDay.entries()].sort((a, b) => b[0].localeCompare(a[0]));
   }, [searched, autoIdSet]);
 
   const topEntry = groupedByDay[0] ?? null;
@@ -450,14 +406,14 @@ export default function TodayNews({
   );
 
   const handleReorderCommit = useCallback(
-    (feedTitle, newOrderArticleIds) => {
+    (newOrderArticleIds) => {
       onReorderPick?.(newOrderArticleIds);
     },
     [onReorderPick]
   );
 
-  const handleCopy = useCallback(async (dateKey, feedEntries) => {
-    const text = formatDigestText(dateKey, feedEntries);
+  const handleCopy = useCallback(async (dateKey, articles) => {
+    const text = formatDigestText(dateKey, articles);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(dateKey);
@@ -571,7 +527,7 @@ export default function TodayNews({
         {!loading && !error && period === 'today' && topEntry && (
           <DayDigestCard
             dateKey={topEntry[0]}
-            feedEntries={topEntry[1]}
+            articles={topEntry[1]}
             viewMode={viewMode}
             editable={topEntry[0] === currentOpenDigestDate}
             isCopied={copiedKey === topEntry[0]}
@@ -606,7 +562,7 @@ export default function TodayNews({
 
                     {isExpanded && (
                       <div className="px-3 py-3 space-y-2">
-                        {days.map(([dateKey, feedEntries]) => {
+                        {days.map(([dateKey, articles]) => {
                           const isDayExpanded = expandedDays.has(dateKey);
                           return (
                             <div key={dateKey} className="rounded-lg border border-(--color-rule)/70 overflow-hidden bg-(--color-paper-raised)">
@@ -624,7 +580,7 @@ export default function TodayNews({
                                 <div className="px-3 pb-3 pt-1">
                                   <DayDigestCard
                                     dateKey={dateKey}
-                                    feedEntries={feedEntries}
+                                    articles={articles}
                                     viewMode={viewMode}
                                     editable={dateKey === currentOpenDigestDate}
                                     isCopied={copiedKey === dateKey}
@@ -690,7 +646,7 @@ export default function TodayNews({
 
                                 {isWeekExpanded && (
                                   <div className="px-3 pb-3 pt-1 space-y-2">
-                                    {days.map(([dateKey, feedEntries]) => {
+                                    {days.map(([dateKey, articles]) => {
                                       const isDayExpanded = expandedDays.has(`${monthKey}:${dateKey}`);
                                       return (
                                         <div key={`${monthKey}:${dateKey}`} className="rounded-lg border border-(--color-rule)/70 overflow-hidden bg-(--color-paper)">
@@ -708,7 +664,7 @@ export default function TodayNews({
                                             <div className="px-3 pb-3 pt-1">
                                               <DayDigestCard
                                                 dateKey={dateKey}
-                                                feedEntries={feedEntries}
+                                                articles={articles}
                                                 viewMode={viewMode}
                                                 editable={dateKey === currentOpenDigestDate}
                                                 isCopied={copiedKey === dateKey}
