@@ -7,8 +7,9 @@
  * - '알림 켜기'를 한 번 누르면 이 기기의 브라우저 푸시 구독을 서버에 등록한다. 새 속보가 감지되면 서버가 알림을 보낸다.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { safeHref } from '@/lib/safeLink';
-import { getBreaking, subscribePush, unsubscribePush, testPush } from '@/lib/api';
+import { safeHref, shareLinkFor } from '@/lib/safeLink';
+import { API_BASE, getBreaking, subscribePush, unsubscribePush, testPush } from '@/lib/api';
+import Sheet from '@/components/feeds/Sheet';
 
 const POLL_MS = 3 * 60 * 1000;
 // 닫은 속보는 사건별(detectedAt — 같은 사건이 갱신돼도 유지, 새 사건이면 바뀜)로 이 기기에 기억한다 (2026-12-07 사용자 요청)
@@ -153,6 +154,113 @@ export function PushToggle() {
   );
 }
 
+/** ms epoch → '12/10 13:05' (KST) */
+function shortDateTimeMs(ms) {
+  if (!ms) return '';
+  const t = new Date(ms + 9 * 3600 * 1000);
+  const hh = String(t.getUTCHours()).padStart(2, '0');
+  const mm = String(t.getUTCMinutes()).padStart(2, '0');
+  return `${t.getUTCMonth() + 1}/${t.getUTCDate()} ${hh}:${mm}`;
+}
+
+/**
+ * 메시지 전송용 속보 문구 (2026-12-10 사용자 요청)
+ *   JD Times 속보 (12/10 13:05)
+ *   ━━━━━━━━━━━━━━━━
+ *   기사 제목
+ *   링크
+ *   (관련 보도가 있으면 같은 형식으로 이어짐)
+ */
+function formatBreakingMessage(item) {
+  const head = `JD Times 속보 (${shortDateTimeMs(item.detectedAt)})`;
+  const toLine = (a) => [a.title, shareLinkFor(API_BASE, a.shortId, a.link)].filter(Boolean).join('\n');
+  const blocks = [toLine(item), ...(item.related || []).map(toLine)];
+  return [head, '━━━━━━━━━━━━━━━━', '', blocks.join('\n\n')].join('\n');
+}
+
+function CopyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+/** 복사 아이콘 → 클립보드에 복사하고 팝업으로 복사된 내용을 보여 준다 (2026-12-10 사용자 요청) */
+function CopyBreakingButton({ item }) {
+  const [text, setText] = useState(null);
+  const [status, setStatus] = useState('');
+
+  const copy = useCallback(async (value) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setStatus('복사했습니다. 메시지 창에 붙여 넣으세요.');
+    } catch {
+      setStatus('자동 복사가 막혀 있습니다. 아래 내용을 길게 눌러 직접 복사해 주세요.');
+    }
+  }, []);
+
+  const open = () => {
+    const value = formatBreakingMessage(item);
+    setText(value);
+    setStatus('');
+    copy(value);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={open}
+        aria-label="속보 메시지용으로 복사"
+        title="메시지용으로 복사"
+        className="inline-flex min-h-8 items-center gap-1 rounded border border-(--color-stamp-red)/30 px-2.5 text-xs font-medium text-(--color-ink-soft) hover:border-(--color-stamp-red) hover:text-(--color-stamp-red) transition-colors cursor-pointer"
+      >
+        <CopyIcon />
+        복사
+      </button>
+      {text !== null && (
+        <Sheet
+          title="메시지용 복사"
+          subtitle={`속보 1건${item.related?.length ? ` · 관련 보도 ${item.related.length}건` : ''}`}
+          onClose={() => setText(null)}
+          wide
+          footer={
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => copy(text)}
+                className="min-h-9 rounded border border-(--color-rule) px-3 text-sm text-(--color-ink) hover:border-(--color-wire-blue) hover:text-(--color-wire-blue) cursor-pointer"
+              >
+                다시 복사
+              </button>
+              <button
+                type="button"
+                onClick={() => setText(null)}
+                className="min-h-9 rounded bg-(--color-ink) px-4 text-sm font-medium text-(--color-paper-raised) cursor-pointer"
+              >
+                닫기
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-2 px-5 py-4">
+            {status && <p className="text-xs font-medium text-(--color-wire-blue)">{status}</p>}
+            <textarea
+              readOnly
+              value={text}
+              onFocus={(e) => e.target.select()}
+              rows={Math.min(24, text.split('\n').length + 1)}
+              className="w-full resize-none rounded border border-(--color-rule) bg-(--color-paper) px-3 py-2.5 font-sans text-sm leading-relaxed text-(--color-ink)"
+            />
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
 export default function BreakingNews({ initial }) {
   const [breaking, setBreaking] = useState(initial ?? null);
   const [dismissed, setDismissed] = useState('');
@@ -210,6 +318,7 @@ export default function BreakingNews({ initial }) {
           </span>
           긴급 속보
         </h2>
+        {visible && <CopyBreakingButton item={visible} />}
       </div>
 
       {visible && (
