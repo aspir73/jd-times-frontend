@@ -6,7 +6,7 @@
  *   앱이 열려 있는 동안엔 3분마다 다시 확인해 새 속보가 바로 보이게 한다.
  * - '알림 켜기'를 한 번 누르면 이 기기의 브라우저 푸시 구독을 서버에 등록한다. 새 속보가 감지되면 서버가 알림을 보낸다.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { safeHref, shareLinkFor } from '@/lib/safeLink';
 import { API_BASE, getBreaking, subscribePush, unsubscribePush, testPush } from '@/lib/api';
 import Sheet from '@/components/feeds/Sheet';
@@ -50,6 +50,20 @@ function serviceWorkerReady() {
   return withTimeout(navigator.serviceWorker.ready, 10000, '앱 준비가 끝나지 않았습니다. 앱을 완전히 닫았다가 다시 열어 주세요.');
 }
 
+/** 이 기기의 알림 상태: unsupported | denied | on | off */
+async function currentPushState() {
+  if (!pushSupported()) return 'unsupported';
+  if (Notification.permission === 'denied') return 'denied';
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    return (await reg.pushManager.getSubscription()) ? 'on' : 'off';
+  } catch {
+    return 'off';
+  }
+}
+
+const noSubscribe = () => () => {};
+
 function timeAgo(ms) {
   if (!ms) return '';
   const min = Math.max(0, Math.round((Date.now() - ms) / 60000));
@@ -71,12 +85,11 @@ export function PushToggle() {
   }, []);
 
   useEffect(() => {
-    if (!pushSupported()) return setState('unsupported');
-    if (Notification.permission === 'denied') return setState('denied');
-    navigator.serviceWorker.ready
-      .then((reg) => reg.pushManager.getSubscription())
-      .then((sub) => setState(sub ? 'on' : 'off'))
-      .catch(() => setState('off'));
+    let alive = true;
+    currentPushState().then((next) => alive && setState(next));
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const enable = async () => {
@@ -287,9 +300,16 @@ function CopyBreakingButton({ item }) {
 
 export default function BreakingNews({ initial }) {
   const [breaking, setBreaking] = useState(initial ?? null);
-  const [dismissed, setDismissed] = useState('');
+  const [dismissedNow, setDismissed] = useState('');
+  const storedDismissed = useSyncExternalStore(noSubscribe, readDismissed, () => '');
+  const dismissed = dismissedNow || storedDismissed;
 
-  useEffect(() => setDismissed(readDismissed()), []);
+  // 부모(대시보드 응답)가 새 값을 주면 그것으로 바꾼다
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    if (initial !== undefined) setBreaking(initial);
+  }
 
   const eventKey = breaking ? String(breaking.detectedAt || breaking.articleId || breaking.link || '') : '';
   const visible = breaking && eventKey !== dismissed ? breaking : null;
@@ -303,17 +323,12 @@ export default function BreakingNews({ initial }) {
     }
   };
 
-  useEffect(() => {
-    if (initial !== undefined) setBreaking(initial);
-  }, [initial]);
-
-  const refresh = useCallback(async () => {
-    try {
-      const r = await getBreaking();
-      setBreaking(r?.breaking || null);
-    } catch {
-      // 실패해도 기존 카드 유지
-    }
+  const refresh = useCallback(() => {
+    getBreaking()
+      .then((r) => setBreaking(r?.breaking || null))
+      .catch(() => {
+        // 실패해도 기존 카드 유지
+      });
   }, []);
 
   useEffect(() => {

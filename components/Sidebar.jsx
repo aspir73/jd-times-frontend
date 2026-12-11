@@ -23,6 +23,7 @@ export default function Sidebar({
   onSelectToday,
   onSelectScraps,
   onSelectCeo,
+  onSelectEvents,
   pickedCount,
 }) {
   const { user, logout } = useAuth() || {};
@@ -149,6 +150,20 @@ export default function Sidebar({
             {pickedCount > 0 && (
               <span className="font-(family-name:--font-mono) text-[11px]">{pickedCount}</span>
             )}
+          </button>
+        )}
+
+        {onSelectEvents && (
+          <button
+            onClick={() => { onSelectEvents(); onClose?.(); }}
+            className={[
+              'w-full flex items-center justify-between rounded px-3 py-2 text-sm cursor-pointer transition-colors mb-1',
+              pageMode === 'events'
+                ? 'bg-(--color-stamp-red) text-(--color-paper) font-semibold'
+                : 'text-(--color-ink) hover:bg-(--color-rule)/60',
+            ].join(' ')}
+          >
+            <span>📅 이벤트 레이더</span>
           </button>
         )}
 

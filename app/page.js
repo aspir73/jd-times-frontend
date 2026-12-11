@@ -10,6 +10,7 @@ import ClusterCard from '@/components/ClusterCard';
 import ClusterListItem from '@/components/ClusterListItem';
 import TodayNews from '@/components/TodayNews';
 import CeoReport from '@/components/CeoReport';
+import EventRadar, { UpcomingEventsStrip } from '@/components/EventRadar';
 import TodayDashboard from '@/components/TodayDashboard';
 import { PushToggle } from '@/components/BreakingNews';
 import { useAuth } from '@/components/AuthProvider';
@@ -57,10 +58,13 @@ export default function Home() {
 
   const [selected, setSelected] = useState({ type: 'all' });
   // 앱 첫 화면은 Today News (사용자 요청, 2026-12-06). 피드 기사(loadData)는 뒤에서 함께 불러 둔다.
-  // 'browse' | 'today' | 'scraps' | 'ceo'
+  // 'browse' | 'today' | 'scraps' | 'ceo' | 'events'
   // - today: 브리핑 대시보드(어드민만 — 데이터가 /api/admin/today-dashboard). 내 스크랩은 2026-12-08 별도 메뉴(scraps)로 분리.
   // - ceo 메뉴는 2026-12-08 Today News에 합쳐 숨김 — Top 10 카드의 '전략 인사이트 보기'
   const [pageMode, setPageMode] = useState('today');
+  // 이벤트 레이더: 처음 열 일정(Today News의 일정 줄에서 누른 것), eventView를 올리면 화면을 새로 연다
+  const [eventToOpen, setEventToOpen] = useState(null);
+  const [eventView, setEventView] = useState(0);
   const { user } = useAuth() || {};
   const isAdmin = user?.role === 'admin'; // Today 대시보드·Top 10 전략 인사이트는 어드민만
   // 회원은 Today 대시보드가 없으므로 첫 화면이 내 스크랩
@@ -635,6 +639,7 @@ export default function Home() {
         pageMode={pageMode}
         onSelectToday={isAdmin ? () => setPageMode('today') : undefined}
         onSelectScraps={() => setPageMode('scraps')}
+        onSelectEvents={isAdmin ? () => { setEventToOpen(null); setEventView((v) => v + 1); setPageMode('events'); } : undefined}
         pickedCount={pickedCount}
       />
 
@@ -649,7 +654,7 @@ export default function Home() {
               ☰
             </button>
             <h2 className="font-(family-name:--font-display) text-2xl font-bold truncate">
-              {pageMode === 'today' ? 'Today News' : pageMode === 'scraps' ? '내 스크랩' : pageMode === 'ceo' ? 'Top 10 전략 인사이트' : scopeLabel}
+              {pageMode === 'today' ? 'Today News' : pageMode === 'scraps' ? '내 스크랩' : pageMode === 'ceo' ? 'Top 10 전략 인사이트' : pageMode === 'events' ? '이벤트 레이더' : scopeLabel}
             </h2>
           </div>
           {pageMode === 'today' && isAdmin ? (
@@ -678,7 +683,7 @@ export default function Home() {
               ? `${pickedCount}건`
               : pageMode === 'today'
               ? ''
-              : pageMode === 'ceo'
+              : pageMode === 'ceo' || pageMode === 'events'
                 ? ''
                 : `${visibleClusters.length}건 표시 중`}
           </span>
@@ -686,14 +691,25 @@ export default function Home() {
         </header>
 
         {pageMode === 'today' && isAdmin ? (
-          <TodayDashboard
-            key={dashboardView}
-            data={dashboard}
-            loading={dashboardLoading}
-            error={dashboardError}
-            pickedIds={pickedIdSet}
-            onTogglePick={handleTogglePickFromTop}
-          />
+          <>
+            <UpcomingEventsStrip
+              onOpen={(id) => {
+                setEventToOpen(id);
+                setEventView((v) => v + 1);
+                setPageMode('events');
+              }}
+            />
+            <TodayDashboard
+              key={dashboardView}
+              data={dashboard}
+              loading={dashboardLoading}
+              error={dashboardError}
+              pickedIds={pickedIdSet}
+              onTogglePick={handleTogglePickFromTop}
+            />
+          </>
+        ) : pageMode === 'events' && isAdmin ? (
+          <EventRadar key={eventView} initialEventId={eventToOpen} />
         ) : pageMode === 'today' || pageMode === 'scraps' ? (
           <TodayNews
             key={pickPeriod}
