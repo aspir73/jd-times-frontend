@@ -7,8 +7,10 @@ import StatsPanel from '@/components/admin/StatsPanel';
 import UsersPanel from '@/components/admin/UsersPanel';
 import FeedsPanel from '@/components/admin/FeedsPanel';
 import ClicksPanel from '@/components/admin/ClicksPanel';
+import SystemPanel from '@/components/admin/SystemPanel';
 
 const TABS = [
+  { key: 'system', label: '시스템 현황' },
   { key: 'stats', label: '사용 통계' },
   { key: 'users', label: '사용자 · 관심 RSS' },
   { key: 'feeds', label: '전체 피드 현황' },
@@ -17,7 +19,7 @@ const TABS = [
 
 export default function AdminPage() {
   const { user, logout } = useAuth();
-  const [tab, setTab] = useState('users');
+  const [tab, setTab] = useState('system');
 
   if (user?.role !== 'admin') {
     return (
@@ -69,6 +71,7 @@ export default function AdminPage() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 sm:px-6 py-6">
+        {tab === 'system' && <SystemPanel />}
         {tab === 'stats' && <StatsPanel />}
         {tab === 'users' && <UsersPanel />}
         {tab === 'feeds' && <FeedsPanel />}
