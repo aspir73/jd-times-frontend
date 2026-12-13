@@ -3,15 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSystemStatus } from '@/lib/api';
 import { buttonClass, formatRelative } from './adminUtils';
+import FlowDiagram, { LEVEL } from './FlowDiagram';
 
 const REFRESH_MS = 30_000;
-
-const LEVEL = {
-  ok: { label: '정상', color: '#3f7d5a', soft: 'rgba(63,125,90,0.12)' },
-  warn: { label: '주의', color: 'var(--color-signal-amber)', soft: 'rgba(201,138,43,0.14)' },
-  down: { label: '문제', color: 'var(--color-stamp-red)', soft: 'rgba(166,61,51,0.12)' },
-  unknown: { label: '확인 불가', color: 'var(--color-ink-faint)', soft: 'rgba(154,162,172,0.16)' },
-};
 
 const COMPONENTS = [
   { key: 'all', label: '전체' },
@@ -22,43 +16,6 @@ const COMPONENTS = [
   { key: 'nas', label: 'NAS' },
   { key: 'google', label: '구글·언론사' },
 ];
-
-// 구성도 배치 (컨테이너 대비 %, 중심 좌표)
-const POS = {
-  users: [9, 50],
-  vercel: [28, 50],
-  worker: [49, 50],
-  d1: [71, 11],
-  kv: [71, 35],
-  nas: [71, 62],
-  sheets: [71, 89],
-  google: [90, 62],
-};
-// 연결별 흐름. 제어(ctl: 요청·트리거)는 항상 왼쪽 → 오른쪽, 데이터(data)는 dirs 방향('fwd' 같은 방향 · 'back' 돌아옴)
-const EDGES = [
-  { a: 'users', b: 'vercel', ctl: '접속', data: '화면', dirs: ['back'] },
-  { a: 'vercel', b: 'worker', ctl: 'API 요청', data: '기사 목록', dirs: ['back'] },
-  { a: 'worker', b: 'd1', ctl: 'SQL 실행', data: '저장·조회', dirs: ['back', 'fwd'] },
-  { a: 'worker', b: 'kv', ctl: '캐시 확인', data: '캐시·설정', dirs: ['back'] },
-  { a: 'worker', b: 'nas', ctl: '수집 요청', data: '기사·링크', dirs: ['back'] },
-  { a: 'nas', b: 'google', ctl: '가져오기', data: 'RSS 원본', dirs: ['back'] },
-  { a: 'worker', b: 'sheets', ctl: '내보내기', data: '수집 기사', dirs: ['fwd'] },
-];
-const edgeOf = (a, b) => EDGES.find((e) => e.a === a && e.b === b);
-const FLOW_TYPES = [
-  { key: 'all', label: '전체 흐름' },
-  { key: 'ctl', label: '제어' },
-  { key: 'data', label: '데이터' },
-];
-const FLOW_CSS = `
-@keyframes jdt-ctl{to{stroke-dashoffset:-12}}
-@keyframes jdt-data{to{stroke-dashoffset:-18}}
-.jdt-ctl{animation:jdt-ctl .9s linear infinite}
-.jdt-data{animation:jdt-data 1.3s linear infinite}
-@media (prefers-reduced-motion:reduce){.jdt-ctl,.jdt-data{animation:none}}
-`;
-
-const worst = (a, b) => ({ ok: 0, unknown: 0, warn: 1, down: 2 })[b] > ({ ok: 0, unknown: 0, warn: 1, down: 2 })[a] ? b : a;
 
 function Dot({ level, pulse }) {
   const c = LEVEL[level]?.color;
@@ -76,240 +33,6 @@ function Pill({ level, children }) {
     <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium" style={{ color: l.color, background: l.soft }}>
       {children ?? l.label}
     </span>
-  );
-}
-
-function NodeCard({ id, node, errorCount, selected, onSelect, className = '', style }) {
-  const l = LEVEL[node.level];
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(id)}
-      style={{ ...style, borderColor: selected ? l.color : undefined, boxShadow: selected ? `0 0 0 2px ${l.soft}` : undefined }}
-      className={`text-left rounded-lg border border-(--color-rule) bg-(--color-paper-raised) px-3 py-2 transition hover:shadow-sm cursor-pointer ${className}`}
-    >
-      <div className="flex items-center gap-1.5">
-        <Dot level={node.level} pulse />
-        <span className="text-[13px] font-semibold truncate">{node.label}</span>
-        {errorCount > 0 && (
-          <span className="ml-auto rounded-full bg-(--color-stamp-red) px-1.5 text-[10px] font-semibold text-white">{errorCount}</span>
-        )}
-      </div>
-      <p className="text-[10px] text-(--color-ink-faint) truncate">{node.sub}</p>
-      <dl className="mt-1 space-y-px">
-        {node.metrics.slice(0, 3).map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-2 text-[10px] leading-tight">
-            <dt className="text-(--color-ink-faint) shrink-0">{k}</dt>
-            <dd className="font-(family-name:--font-mono) text-(--color-ink-soft) truncate">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {node.level !== 'ok' && (
-        <p className="mt-1 text-[10px] font-medium" style={{ color: l.color }}>
-          {l.label}
-          {node.note ? ` · ${node.note}` : ''}
-        </p>
-      )}
-    </button>
-  );
-}
-
-// 선 하나. 경로를 그린 방향으로 흐른다. 문제(down) 구간은 빨간색으로 멈춘다
-function FlowPath({ d, type, level }) {
-  const data = type === 'data';
-  const color = level === 'ok' ? (data ? LEVEL.ok.color : 'var(--color-ink-soft)') : LEVEL[level].color;
-  return (
-    <path
-      d={d}
-      fill="none"
-      stroke={color}
-      strokeWidth={data ? 5 : 1.75}
-      strokeDasharray={data ? '0.1 17.9' : '6 6'}
-      strokeLinecap="round"
-      vectorEffect="non-scaling-stroke"
-      opacity={level === 'unknown' ? 0.4 : 0.9}
-      className={level === 'down' ? '' : data ? 'jdt-data' : 'jdt-ctl'}
-    />
-  );
-}
-
-const showCtl = (flow) => flow !== 'data';
-const showData = (flow) => flow !== 'ctl';
-
-function FlowLegend({ flow, onFlow }) {
-  return (
-    <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-      <div className="flex rounded-lg border border-(--color-rule) overflow-hidden text-[11px]">
-        {FLOW_TYPES.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => onFlow(t.key)}
-            aria-pressed={flow === t.key}
-            className={`px-2.5 py-1 cursor-pointer ${flow === t.key ? 'bg-(--color-ink) text-white' : 'bg-(--color-paper-raised) text-(--color-ink-soft)'}`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      <div className="flex items-center gap-3 text-[11px] text-(--color-ink-soft)">
-        <span className="flex items-center gap-1">
-          <svg width="28" height="8" aria-hidden="true"><FlowPath d="M 2 4 H 26" type="ctl" level="ok" /></svg>
-          제어(요청·트리거)
-        </span>
-        <span className="flex items-center gap-1">
-          <svg width="28" height="8" aria-hidden="true"><FlowPath d="M 2 4 H 26" type="data" level="ok" /></svg>
-          데이터(저장·응답)
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// 넓은 화면: 가로 구성도
-function WideDiagram({ nodes, edgeLevel, flow, card }) {
-  const curve = ([x1, y1], [x2, y2], off) => {
-    const mid = (x1 + x2) / 2;
-    return `M ${x1} ${y1 + off} C ${mid} ${y1 + off}, ${mid} ${y2 + off}, ${x2} ${y2 + off}`;
-  };
-  return (
-    <div className="hidden lg:block relative w-full rounded-xl border border-(--color-rule) bg-(--color-paper-raised)/60 overflow-hidden" style={{ height: 580 }}>
-      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {EDGES.map((e) => {
-          const lv = edgeLevel(e);
-          return (
-            <g key={`${e.a}-${e.b}`}>
-              {showCtl(flow) && <FlowPath d={curve(POS[e.a], POS[e.b], -1.1)} type="ctl" level={lv} />}
-              {showData(flow) &&
-                e.dirs.map((dir, i) => (
-                  <FlowPath
-                    key={dir}
-                    d={dir === 'fwd' ? curve(POS[e.a], POS[e.b], 0.4 + i * 1.3) : curve(POS[e.b], POS[e.a], 0.4 + i * 1.3)}
-                    type="data"
-                    level={lv}
-                  />
-                ))}
-            </g>
-          );
-        })}
-      </svg>
-      {EDGES.map((e) => (
-        <span
-          key={`l-${e.a}-${e.b}`}
-          className="absolute -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded bg-(--color-paper) px-1 text-[9px] leading-tight text-(--color-ink-soft)"
-          // NAS–구글은 카드 사이가 좁아 라벨을 카드 위쪽에 둔다
-          style={{ left: `${(POS[e.a][0] + POS[e.b][0]) / 2}%`, top: e.a === 'nas' ? `calc(${POS[e.a][1]}% - 62px)` : `${(POS[e.a][1] + POS[e.b][1]) / 2}%` }}
-        >
-          {showCtl(flow) && <span className="block">→ {e.ctl}</span>}
-          {showData(flow) && <span className="block" style={{ color: LEVEL.ok.color }}>{e.dirs.length > 1 ? '⇄' : e.dirs[0] === 'back' ? '←' : '→'} {e.data}</span>}
-        </span>
-      ))}
-      {Object.keys(POS).map((id) =>
-        card(id, {
-          className: 'absolute -translate-x-1/2 -translate-y-1/2',
-          style: { left: `${POS[id][0]}%`, top: `${POS[id][1]}%`, width: '16%', minWidth: 150 },
-        })
-      )}
-    </div>
-  );
-}
-
-// 좁은 화면: 위에서 아래로 내려가는 연결
-function DownLink({ edge, level, flow }) {
-  return (
-    <div className="flex items-center gap-2">
-      <svg width="48" height="52" viewBox="0 0 48 52" aria-hidden="true">
-        {showCtl(flow) && <FlowPath d="M 14 1 V 51" type="ctl" level={level} />}
-        {showData(flow) && <FlowPath d={edge.dirs[0] === 'back' ? 'M 32 51 V 1' : 'M 32 1 V 51'} type="data" level={level} />}
-      </svg>
-      <div className="text-[11px] leading-snug text-(--color-ink-soft)">
-        {showCtl(flow) && <p>↓ {edge.ctl}</p>}
-        {showData(flow) && <p style={{ color: LEVEL.ok.color }}>{edge.dirs[0] === 'back' ? '↑' : '↓'} {edge.data}</p>}
-      </div>
-    </div>
-  );
-}
-
-// 좁은 화면: Worker에서 왼쪽 줄기를 따라 갈라지는 연결 (줄기: x=12 제어 내려감, x=24 데이터 올라옴)
-function Branch({ edge, level, trunkLevel, flow, last, children }) {
-  return (
-    <div className="flex items-stretch">
-      <div className="flex w-11 shrink-0 flex-col">
-        <svg width="44" height="68" viewBox="0 0 44 68" className="shrink-0" aria-hidden="true">
-          {showCtl(flow) && <FlowPath d="M 12 0 V 44 H 43" type="ctl" level={level} />}
-          {!last && showCtl(flow) && <FlowPath d="M 12 44 V 68" type="ctl" level={trunkLevel} />}
-          {showData(flow) &&
-            edge.dirs.map((dir, i) => (
-              <FlowPath key={dir} d={dir === 'back' ? `M 43 ${54 + i * 9} H 24 V 0` : `M 24 0 V ${54 + i * 9} H 43`} type="data" level={level} />
-            ))}
-          {!last && showData(flow) && <FlowPath d="M 24 68 V 0" type="data" level={trunkLevel} />}
-        </svg>
-        {!last && (
-          <div className="relative min-h-0 flex-1">
-            <svg viewBox="0 0 44 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full" aria-hidden="true">
-              {showCtl(flow) && <FlowPath d="M 12 0 V 100" type="ctl" level={trunkLevel} />}
-              {showData(flow) && <FlowPath d="M 24 100 V 0" type="data" level={trunkLevel} />}
-            </svg>
-          </div>
-        )}
-      </div>
-      <div className="min-w-0 flex-1 pt-2 pb-1">
-        <p className="mb-1 flex flex-wrap gap-x-3 text-[11px] text-(--color-ink-soft)">
-          {showCtl(flow) && <span>→ {edge.ctl}</span>}
-          {showData(flow) && <span style={{ color: LEVEL.ok.color }}>{edge.dirs.length > 1 ? '⇄' : edge.dirs[0] === 'back' ? '←' : '→'} {edge.data}</span>}
-        </p>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-function TallDiagram({ nodes, edgeLevel, flow, card }) {
-  const branches = ['d1', 'kv', 'nas', 'sheets'];
-  const nasGoogle = edgeOf('nas', 'google');
-  return (
-    <div className="lg:hidden mx-auto max-w-md rounded-xl border border-(--color-rule) bg-(--color-paper-raised)/60 p-3">
-      {card('users', { className: 'w-full' })}
-      <DownLink edge={edgeOf('users', 'vercel')} level={edgeLevel(edgeOf('users', 'vercel'))} flow={flow} />
-      {card('vercel', { className: 'w-full' })}
-      <DownLink edge={edgeOf('vercel', 'worker')} level={edgeLevel(edgeOf('vercel', 'worker'))} flow={flow} />
-      {showCtl(flow) && (
-        <p className="mb-1 inline-block rounded-full border border-dashed border-(--color-ink-faint) px-2 py-0.5 text-[11px] text-(--color-ink-soft)">
-          ⏱ Cron이 30분마다 Worker를 깨움 ↓
-        </p>
-      )}
-      {card('worker', { className: 'w-full' })}
-      {branches.map((id, i) => {
-        const e = edgeOf('worker', id);
-        return (
-          <Branch key={id} edge={e} level={edgeLevel(e)} trunkLevel={nodes.worker.level} flow={flow} last={i === branches.length - 1}>
-            {card(id, { className: 'w-full' })}
-            {id === 'nas' && (
-              <>
-                <DownLink edge={nasGoogle} level={edgeLevel(nasGoogle)} flow={flow} />
-                {card('google', { className: 'w-full' })}
-              </>
-            )}
-          </Branch>
-        );
-      })}
-    </div>
-  );
-}
-
-function Diagram({ nodes, errorCounts, selected, onSelect }) {
-  const [flow, setFlow] = useState('all');
-  const edgeLevel = (e) => worst(nodes[e.a].level, nodes[e.b].level);
-  const card = (id, props) => (
-    <NodeCard key={id} id={id} node={nodes[id]} errorCount={errorCounts[id] || 0} selected={selected === id} onSelect={onSelect} {...props} />
-  );
-  return (
-    <>
-      <style>{FLOW_CSS}</style>
-      <FlowLegend flow={flow} onFlow={setFlow} />
-      <WideDiagram nodes={nodes} edgeLevel={edgeLevel} flow={flow} card={card} />
-      <TallDiagram nodes={nodes} edgeLevel={edgeLevel} flow={flow} card={card} />
-    </>
   );
 }
 
@@ -517,11 +240,24 @@ export default function SystemPanel() {
 
       <section>
         <h2 className="mb-2 text-sm font-semibold">시스템 구성도</h2>
-        <Diagram nodes={data.nodes} errorCounts={data.errorCounts} selected={selected} onSelect={onSelect} />
+        <FlowDiagram nodes={data.nodes} errorCounts={data.errorCounts} selected={selected} onSelect={onSelect} />
         {sel && (
-          <p className="mt-2 text-[11px] text-(--color-ink-soft)">
-            <Pill level={sel.level} /> <span className="font-semibold">{sel.label}</span> 선택됨 — 아래 에러 현황이 이 구성으로 필터됩니다.
-          </p>
+          <div className="mt-2 text-[11px] text-(--color-ink-soft)">
+            <p>
+              <Pill level={sel.level} /> <span className="font-semibold">{sel.label}</span>
+              {sel.note ? ` · ${sel.note}` : ''} — 칸을 누르면 상세 값과 에러 현황이 바뀝니다.
+            </p>
+            {sel.metrics.length > 0 && (
+              <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+                {sel.metrics.map(([k, v]) => (
+                  <div key={k} className="flex gap-1.5">
+                    <dt className="text-(--color-ink-faint)">{k}</dt>
+                    <dd className="font-(family-name:--font-mono) break-all">{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
         )}
       </section>
 
