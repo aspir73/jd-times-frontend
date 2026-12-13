@@ -3,7 +3,7 @@
 /**
  * Today News 대시보드 — Today News 화면 맨 위 (2026-12-06 사용자 선택 '시안 1 · 브리핑 흐름').
  * 데이터: GET /api/admin/today-dashboard → { run(가장 최근 회차), runs(최근 회차들, 최신순) }
- *   (구글 시트 "Today 대시보드" 탭, 하루 3번 07:00·12:00·16:30 KST Claude 예약 작업이 만든다)
+ *   (구글 시트 "Today 대시보드" 탭, 하루 3번 07:00·12:30·16:30 KST Claude 예약 작업이 만든다)
  * 만드는 순서는 주요 뉴스 → 오늘의 뉴스(Top10) → 뉴스 요약이고, 보여 주는 순서는
  *   회차 탭(오전·낮·오후 세그먼트, 알림·새로고침은 앱 바 아이콘 — 2026-12-08 시안 A) → 긴급 속보(2026-12-07, 매시 감지 · 푸시 알림) → 핵심 브리핑(어두운 박스) → 꼭 볼 기사 Top 10(1위 큰 카드 · 2~3위 카드 · 4~10위 목록)
  *   → 분야별 뉴스(분야마다 접기/펴기, Top 10 기사엔 순위 표시). 내 스크랩은 2026-12-08 별도 메뉴로 분리 —
@@ -30,10 +30,10 @@ const CATEGORY_ORDER = [
 // 하루 생성 회차. 예약 작업은 정각보다 몇 분 늦게 끝나므로 시각 구간으로 회차를 정한다.
 const SLOTS = [
   { label: '07:00', name: '오전', start: 0, end: 10 * 60 },
-  { label: '12:00', name: '낮', start: 10 * 60, end: 14 * 60 + 30 },
+  { label: '12:30', name: '낮', start: 10 * 60, end: 14 * 60 + 30 },
   { label: '16:30', name: '오후', start: 14 * 60 + 30, end: 24 * 60 },
 ];
-const SLOT_START = { '07:00': 7 * 60, '12:00': 12 * 60, '16:30': 16 * 60 + 30 };
+const SLOT_START = { '07:00': 7 * 60, '12:30': 12 * 60 + 30, '16:30': 16 * 60 + 30 };
 
 /** '2026-12-07 07:30' → { date: '2026-12-07', minutes: 450 } */
 function parseKst(value) {
@@ -129,7 +129,7 @@ function SectionHeading({ title, note, action }) {
   );
 }
 
-/** 회차 시각 → 회차 이름('07:00'·'12:00'·'16:30'). 07:23에 만든 회차도 '07:00'으로 부른다. */
+/** 회차 시각 → 회차 이름('07:00'·'12:30'·'16:30'). 07:23에 만든 회차도 '07:00'으로 부른다. */
 function slotLabelOf(generatedAt) {
   const p = parseKst(generatedAt);
   if (!p) return '';
@@ -498,7 +498,7 @@ export default function TodayDashboard({ data, loading, error, pickedIds, onTogg
       {run ? (
         <RunTabs runs={runs} selected={run} onSelect={setPicked} />
       ) : (
-        <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:00·16:30) 만듭니다. 오전은 전날 16:00 이후, 낮·오후는 지난 12시간 수집 기사 기준.</p>
+        <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:30·16:30) 만듭니다. 오전은 전날 16:00 이후, 낮·오후는 지난 12시간 수집 기사 기준.</p>
       )}
 
       {/* 긴급 속보 1건 — 회차와 상관없이 맨 위 (앱이 열려 있으면 3분마다 다시 확인) */}
@@ -514,7 +514,7 @@ export default function TodayDashboard({ data, loading, error, pickedIds, onTogg
 
       {!loading && !error && !run && (
         <p className="rounded border border-dashed border-(--color-rule) px-4 py-5 text-center text-sm text-(--color-ink-soft)">
-          아직 만들어진 대시보드가 없습니다. 다음 생성 시각(07:00·12:00·16:30)에 채워집니다.
+          아직 만들어진 대시보드가 없습니다. 다음 생성 시각(07:00·12:30·16:30)에 채워집니다.
         </p>
       )}
 

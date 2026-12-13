@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 /**
  * Top 10 전략 인사이트 화면 (2026-12-07, 예전 "CEO Report").
- * 하루 3번(07:00·12:00·16:30) Today 대시보드 예약 작업이 그 회차 "꼭 볼 기사 Top 10"을 그대로 가져와
+ * 하루 3번(07:00·12:30·16:30) Today 대시보드 예약 작업이 그 회차 "꼭 볼 기사 Top 10"을 그대로 가져와
  * 기사별 3줄 개조식 요약 + 삼성전자 관점의 전략적 시사점을 구글 시트 "CEO 보고" 탭에 쓴다
  * (분류 열 = '회차 HH:mm', 순위 = Top 10 순위). 분류로 묶지 않고 Top 10 순위대로 보여준다.
  * 12/7 이전의 옛 CEO 보고 행(분류 열이 기사 분류)은 '이전 CEO 보고' 탭 하나로 순위순 표시.
@@ -18,7 +18,7 @@ const LEGACY_KEY = 'legacy';
 function slotLabel(h, m) {
   const minutes = h * 60 + m;
   if (minutes < 10 * 60) return '07:00';
-  if (minutes < 14 * 60) return '12:00';
+  if (minutes < 14 * 60) return '12:30';
   return '16:30';
 }
 
@@ -135,7 +135,7 @@ export default function CeoReport({ reports, selectedDate, onSelectDate, loading
   return (
     <div className="px-4 sm:px-6 py-5 space-y-4 max-w-3xl">
       <p className="text-sm text-(--color-ink-soft)">
-        하루 3번(07:00·12:00·16:30) 꼭 볼 기사 Top 10을 순위대로 3줄 요약하고, 삼성전자 관점의 전략적 시사점을 정리합니다.
+        하루 3번(07:00·12:30·16:30) 꼭 볼 기사 Top 10을 순위대로 3줄 요약하고, 삼성전자 관점의 전략적 시사점을 정리합니다.
       </p>
 
       {reports.length > 0 && (
