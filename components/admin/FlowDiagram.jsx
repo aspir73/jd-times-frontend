@@ -58,7 +58,7 @@ const SCENARIOS = [
       ['nas', 'worker', '받은 기사를 서버에 넘깁니다'],
       ['worker', 'd1', '새 기사를 저장합니다'],
       ['worker', 'kv', '속보·임시 정보를 적어 둡니다'],
-      ['worker', 'sheets', '하루 3번 구글 시트로 보냅니다'],
+      ['worker', 'sheets', '하루에 여러 번 구글 시트로 보냅니다'],
     ],
   },
 ];
