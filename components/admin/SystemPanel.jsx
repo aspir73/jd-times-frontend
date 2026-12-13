@@ -5,7 +5,7 @@ import { getSystemStatus } from '@/lib/api';
 import { buttonClass, formatRelative } from './adminUtils';
 import FlowDiagram, { LEVEL } from './FlowDiagram';
 
-const REFRESH_MS = 30_000;
+const REFRESH_MS = 60_000; // 화면이 보일 때만 갱신 (서버의 DB 읽기 한도 보호)
 
 const COMPONENTS = [
   { key: 'all', label: '전체' },
@@ -184,7 +184,10 @@ export default function SystemPanel() {
 
   useEffect(() => {
     if (!auto) return undefined;
-    const id = setInterval(() => load(), REFRESH_MS);
+    const tick = () => {
+      if (!document.hidden) load();
+    };
+    const id = setInterval(tick, REFRESH_MS);
     return () => clearInterval(id);
   }, [auto, load]);
 
@@ -229,7 +232,7 @@ export default function SystemPanel() {
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-(--color-ink-soft)">
           <span>{ageSec}초 전 갱신</span>
           <label className="flex items-center gap-1 cursor-pointer select-none">
-            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> 30초 자동
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> 1분 자동
           </label>
           <button onClick={refresh} disabled={busy} className={buttonClass}>
             {busy ? '확인 중…' : '지금 새로고침'}
