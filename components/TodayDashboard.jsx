@@ -60,9 +60,9 @@ function nowKst() {
   return { date: t.toISOString().slice(0, 10), minutes: t.getUTCHours() * 60 + t.getUTCMinutes() };
 }
 
-/** 회차가 보는 수집 범위 — 오전 회차(10시 전)는 전날 16:00부터, 나머지는 지난 12시간 (2026-12-06 사용자 요청) */
+/** 회차가 보는 수집 범위 — 오전 회차(10시 전)는 전날 06:00부터, 나머지는 지난 12시간 (2026-12-06 사용자 요청, 2026-12-14 06:00으로 넓힘) */
 function windowLabel(generatedAt) {
-  return (parseKst(generatedAt)?.minutes ?? 0) < 10 * 60 ? '전날 16:00 이후' : '지난 12시간';
+  return (parseKst(generatedAt)?.minutes ?? 0) < 10 * 60 ? '전날 06:00 이후' : '지난 12시간';
 }
 
 /** 핵심 브리핑 박스 맨 위 한 줄: '12월 7일 일요일 · 16:38' ··· '지난 12시간 기준' (2026-12-08 시안 A) */
@@ -498,7 +498,7 @@ export default function TodayDashboard({ data, loading, error, pickedIds, onTogg
       {run ? (
         <RunTabs runs={runs} selected={run} onSelect={setPicked} />
       ) : (
-        <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:30·16:30) 만듭니다. 오전은 전날 16:00 이후, 낮·오후는 지난 12시간 수집 기사 기준.</p>
+        <p className="text-sm text-(--color-ink-soft)">하루 3번(07:00·12:30·16:30) 만듭니다. 오전은 전날 06:00 이후, 낮·오후는 지난 12시간 수집 기사 기준.</p>
       )}
 
       {/* 긴급 속보 1건 — 회차와 상관없이 맨 위 (앱이 열려 있으면 3분마다 다시 확인) */}
