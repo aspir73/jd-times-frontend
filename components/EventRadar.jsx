@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import Sheet, { inputClass, labelClass } from '@/components/feeds/Sheet';
-import { addEvent, API_BASE, getEventDetail, getEvents, getEventSignals, updateEvent } from '@/lib/api';
+import { addEvent, SHARE_BASE, getEventDetail, getEvents, getEventSignals, updateEvent } from '@/lib/api';
 import { safeHref, shareLinkFor } from '@/lib/safeLink';
 
 const PHASE_LABEL = { pre: '예고', live: '현장', post: '후속' };
@@ -318,7 +318,7 @@ function RankBars({ items }) {
 function briefingText(detail, items) {
   const [, m, d] = detail.today.split('-').map(Number);
   const head = `JD Times ${detail.event.name} ${ddayLabel(detail.event)} (${m}/${d} 기준)`;
-  const body = items.slice(0, 10).map((a) => `${a.title}\n${shareLinkFor(API_BASE, a.shortId, a.link)}`);
+  const body = items.slice(0, 10).map((a) => `${a.title}\n${shareLinkFor(SHARE_BASE, a.shortId, a.link)}`);
   return [head, '━━━━━━━━━━━━━━━━', '', body.join('\n\n')].join('\n');
 }
 

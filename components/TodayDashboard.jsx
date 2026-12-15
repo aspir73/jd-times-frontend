@@ -13,7 +13,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { safeHref, shareLinkFor } from '@/lib/safeLink';
 import { formatTopItem } from '@/lib/topMessage';
-import { API_BASE } from '@/lib/api';
+import { SHARE_BASE } from '@/lib/api';
 import Sheet from '@/components/feeds/Sheet';
 import BreakingNews from '@/components/BreakingNews';
 
@@ -142,7 +142,7 @@ function slotLabelOf(generatedAt) {
  * 서버가 shortId를 준 항목은 짧은 링크(https://<서버>/s/<id>, 누르면 원문으로 이동), 아니면 추적 파라미터를 뗀 원래 주소.
  */
 function shareLink(item, runCode) {
-  return shareLinkFor(API_BASE, item.shortId, item.link, runCode);
+  return shareLinkFor(SHARE_BASE, item.shortId, item.link, runCode);
 }
 
 /**

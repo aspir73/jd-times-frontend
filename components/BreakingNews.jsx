@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { safeHref, shareLinkFor } from '@/lib/safeLink';
-import { API_BASE, getBreaking, subscribePush, unsubscribePush, testPush } from '@/lib/api';
+import { SHARE_BASE, getBreaking, subscribePush, unsubscribePush, testPush } from '@/lib/api';
 import Sheet from '@/components/feeds/Sheet';
 
 const POLL_MS = 3 * 60 * 1000;
@@ -212,7 +212,7 @@ function shortDateTimeMs(ms) {
 function formatBreakingMessage(item) {
   const head = `JD Times 속보 (${shortDateTimeMs(item.detectedAt)})`;
   const a = item.representative || item;
-  return [head, '━━━━━━━━━━━━━━━━', '', a.title, shareLinkFor(API_BASE, a.shortId, a.link)].filter((l) => l !== undefined && l !== null).join('\n');
+  return [head, '━━━━━━━━━━━━━━━━', '', a.title, shareLinkFor(SHARE_BASE, a.shortId, a.link)].filter((l) => l !== undefined && l !== null).join('\n');
 }
 
 function CopyIcon() {

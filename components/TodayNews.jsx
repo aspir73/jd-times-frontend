@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { computeDigestDate, addDaysToDateKey } from '@/lib/digestDate';
 import { safeHref, shareLinkFor } from '@/lib/safeLink';
-import { API_BASE } from '@/lib/api';
+import { SHARE_BASE } from '@/lib/api';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -98,7 +98,7 @@ function formatDigestText(dateKey, articles) {
   // 분류 머리말(【보안】·【LG전자】 등)은 넣지 않는다 (2026-12-06 사용자 요청) — 기사 순서는 화면과 같게 유지
   for (const a of articles) {
     lines.push(a.title);
-    lines.push(shareLinkFor(API_BASE, a.short_id, a.link));
+    lines.push(shareLinkFor(SHARE_BASE, a.short_id, a.link));
     lines.push('');
   }
   return lines.join('\n').trimEnd();
