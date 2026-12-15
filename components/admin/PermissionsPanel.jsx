@@ -6,6 +6,7 @@ import { getMemberPermissions, saveMemberPermissions } from '@/lib/api';
 const HINTS = {
   feeds: '켜면 회원이 사이드바에서 자기 피드를 추가·수정·삭제할 수 있습니다.',
   copyTop: '켜면 회원 화면의 "꼭 볼 기사" 옆에 메시지용 복사 버튼이 나옵니다.',
+  insights: '켜면 회원이 "꼭 볼 기사"의 "전략 인사이트 보기"(핵심 요약·시사점)를 펼쳐 볼 수 있습니다.',
   breakingPush: '켜면 회원이 긴급 속보 카드를 보고, 속보 푸시 알림을 켤 수 있습니다.',
   scraps: '켜면 회원이 기사를 스크랩하고 "내 스크랩"에서 순서·삭제를 관리할 수 있습니다.',
 };

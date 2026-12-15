@@ -78,6 +78,7 @@ export default function Home() {
   const perms = user?.permissions || {};
   const canManageFeeds = isAdmin || !!perms.feeds;
   const canCopyTop = isAdmin || !!perms.copyTop;
+  const canInsights = isAdmin || !!perms.insights;
   const canBreaking = isAdmin || perms.breakingPush !== false;
   const canScraps = isAdmin || perms.scraps !== false;
   useEffect(() => {
@@ -476,11 +477,11 @@ export default function Home() {
       const saved = JSON.parse(window.localStorage.getItem(DASHBOARD_CACHE_KEY) || 'null');
       // 같은 기기를 어드민과 회원이 번갈아 쓸 수 있으므로, 회원에게는 저장본의 전략 인사이트를 지워서 보여 준다
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 저장된 대시보드 복원
-      if (saved?.run) setDashboard((cur) => cur ?? (isAdmin ? saved : stripInsightsLocal(saved)));
+      if (saved?.run) setDashboard((cur) => cur ?? (canInsights ? saved : stripInsightsLocal(saved)));
     } catch {
       // 저장본이 깨졌으면 무시
     }
-  }, [isAdmin]);
+  }, [canInsights]);
 
   const staleRetryRef = useRef(null);
   // 새로고침하면 대시보드를 다시 그려 보던 지난 회차 선택을 풀고 최신 회차로 돌아간다
