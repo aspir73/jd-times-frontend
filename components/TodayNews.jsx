@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { computeDigestDate, addDaysToDateKey } from '@/lib/digestDate';
 import { safeHref, shareLinkFor } from '@/lib/safeLink';
 import { SHARE_BASE } from '@/lib/api';
+import { formatTopItem, dateWithWeekday, MESSAGE_DIVIDER } from '@/lib/topMessage';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -83,22 +84,21 @@ function formatMonthLabel(dateKey) {
  * 아직 담고 있는 오늘 목록은 복사하는 시각(KST)을 붙이고, 지난 날짜는 날짜만.
  */
 function digestHead(dateKey, now = Date.now()) {
-  const [, mo, d] = dateKey.split('-').map(Number);
+  const [yy, mo, d] = dateKey.split('-').map(Number);
   const time =
     dateKey === computeDigestDate(new Date(now).toISOString())
       ? ` ${new Date(now + 9 * 3600 * 1000).toISOString().slice(11, 16)}`
       : '';
-  return `JD Times ${mo}/${d}${time} 기준`;
+  return `JD Times ${dateWithWeekday(yy, mo, d)}${time} 기준`;
 }
 
 /** 예시 포맷대로 순수 텍스트 다이제스트 생성 */
-function formatDigestText(dateKey, articles) {
+function formatDigestText(dateKey, articles, summaryById = {}) {
   // 머리말 아래 굵은 선, 기사(제목+링크)마다 빈 줄 하나로 구분 (2026-12-07 사용자 요청)
-  const lines = [digestHead(dateKey), '━━━━━━━━━━━━━━━━', ''];
+  const lines = [digestHead(dateKey), MESSAGE_DIVIDER, ''];
   // 분류 머리말(【보안】·【LG전자】 등)은 넣지 않는다 (2026-12-06 사용자 요청) — 기사 순서는 화면과 같게 유지
   for (const a of articles) {
-    lines.push(a.title);
-    lines.push(shareLinkFor(SHARE_BASE, a.short_id, a.link));
+    lines.push(formatTopItem(a.title, summaryById[a.article_id], shareLinkFor(SHARE_BASE, a.short_id, a.link)));
     lines.push('');
   }
   return lines.join('\n').trimEnd();
@@ -296,6 +296,7 @@ export default function TodayNews({
   onRemovePick,
   onReorderPick,
   autoPickIds = [],
+  summaryById = {},
 }) {
   const [copiedKey, setCopiedKey] = useState(null);
   const [query, setQuery] = useState('');
@@ -426,7 +427,7 @@ export default function TodayNews({
   );
 
   const handleCopy = useCallback(async (dateKey, articles) => {
-    const text = formatDigestText(dateKey, articles);
+    const text = formatDigestText(dateKey, articles, summaryById);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(dateKey);
@@ -434,7 +435,7 @@ export default function TodayNews({
     } catch {
       // 클립보드 API를 쓸 수 없는 환경(비HTTPS 등) — 무시하고 넘어감
     }
-  }, []);
+  }, [summaryById]);
 
   return (
     <div>

@@ -483,6 +483,15 @@ export default function Home() {
     }
   }, [canInsights]);
 
+  // 스크랩 복사에 넣을 2줄 요약: 최근 회차 Top 10에 들었던 기사만 요약이 있다 (그 외는 제목+링크)
+  const summaryById = useMemo(() => {
+    const map = {};
+    for (const run of dashboard?.runs || (dashboard?.run ? [dashboard.run] : [])) {
+      for (const it of run?.top || []) if (it.articleId && it.summary && !map[it.articleId]) map[it.articleId] = it.summary;
+    }
+    return map;
+  }, [dashboard]);
+
   const staleRetryRef = useRef(null);
   // 새로고침하면 대시보드를 다시 그려 보던 지난 회차 선택을 풀고 최신 회차로 돌아간다
   const [dashboardView, setDashboardView] = useState(0);
@@ -759,6 +768,7 @@ export default function Home() {
             onRemovePick={handleRemovePickById}
             onReorderPick={handleReorderPick}
             autoPickIds={isAdmin ? dashboard?.autoPick?.autoIds || [] : []}
+            summaryById={summaryById}
           />
         ) : pageMode === 'ceo' ? (
           <CeoReport
