@@ -135,6 +135,35 @@ export default function ClicksPanel() {
         </div>
       </div>
 
+      {/* 회차별: '꼭 볼 기사 복사' 메시지 링크(?r=)로 열린 횟수 — 07:00·12:30·16:30 */}
+      <div>
+        <h3 className="mb-1.5 text-sm font-semibold">회차별 클릭 (꼭 볼 기사 복사 메시지)</h3>
+        {(data.byRun || []).length === 0 ? (
+          <p className="text-xs text-(--color-ink-soft)">아직 회차 표시가 붙은 클릭이 없습니다. 2026-12-16 07:00 선정분부터 복사한 메시지의 링크로 집계됩니다.</p>
+        ) : (
+          <table className="w-full max-w-md text-sm">
+            <thead>
+              <tr className="border-b border-(--color-rule) text-left text-xs text-(--color-ink-soft)">
+                <th className="py-1 font-medium">날짜</th>
+                <th className="py-1 font-medium">회차</th>
+                <th className="py-1 text-right font-medium">사람 클릭</th>
+                <th className="py-1 text-right font-medium">봇</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.byRun.map((r) => (
+                <tr key={`${r.day}-${r.run}`} className="border-b border-(--color-rule)/60">
+                  <td className="py-1">{r.day}</td>
+                  <td className="py-1">{`${r.run.slice(0, 2)}:${r.run.slice(2)}`}</td>
+                  <td className="py-1 text-right font-semibold">{r.human_clicks}</td>
+                  <td className="py-1 text-right text-(--color-ink-faint)">{r.bot_clicks}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
       <div className={['grid grid-cols-2 lg:grid-cols-4 gap-3', loading ? 'opacity-60' : ''].join(' ')}>
         <StatTile label="사람 클릭" value={data.totals.human} sub={`최근 ${data.days}일`} />
         <StatTile label="클릭된 기사" value={ranked.length} sub={botOnly > 0 ? `봇만 열어 본 기사 ${botOnly}건 제외` : '사람이 연 기사'} />

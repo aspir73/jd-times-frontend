@@ -140,8 +140,8 @@ function slotLabelOf(generatedAt) {
  * 메시지에 넣을 링크 (2026-12-09 사용자 요청: 긴 주소 때문에 알아보기 어려움).
  * 서버가 shortId를 준 항목은 짧은 링크(https://<서버>/s/<id>, 누르면 원문으로 이동), 아니면 추적 파라미터를 뗀 원래 주소.
  */
-function shareLink(item) {
-  return shareLinkFor(API_BASE, item.shortId, item.link);
+function shareLink(item, runCode) {
+  return shareLinkFor(API_BASE, item.shortId, item.link, runCode);
 }
 
 /**
@@ -157,7 +157,8 @@ function formatTopMessage(run) {
   const p = parseKst(run.generatedAt);
   const [, mo, d] = (p?.date || '').split('-').map(Number);
   const head = `JD Times ${mo}/${d} ${slotLabelOf(run.generatedAt)} 기준`;
-  const items = run.top.map((item) => [item.title, shareLink(item)].filter(Boolean).join('\n'));
+  const runCode = slotLabelOf(run.generatedAt).replace(':', ''); // '07:00' → '0700' (회차별 클릭 집계용)
+  const items = run.top.map((item) => [item.title, shareLink(item, runCode)].filter(Boolean).join('\n'));
   return [head, '━━━━━━━━━━━━━━━━', '', items.join('\n\n')].join('\n');
 }
 
@@ -188,7 +189,11 @@ function CopyTopButton({ run }) {
     const value = formatTopMessage(run);
     setText(value);
     setStatus('');
-    copy(value);
+    copy(value).then(() => {
+      // 짧은 링크가 없는 항목(유료→무료 교체 등)은 원래 주소로 들어가 클릭을 셀 수 없다
+      const untracked = run.top.filter((i) => !i.shortId).length;
+      if (untracked > 0) setStatus((s) => `${s} (클릭 추적이 안 되는 링크 ${untracked}건 — 원래 주소로 들어갔습니다)`);
+    });
   };
 
   return (
