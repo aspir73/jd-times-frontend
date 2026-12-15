@@ -45,6 +45,11 @@ function flattenArticles(cluster) {
 
 const DASHBOARD_CACHE_KEY = 'jdt:today-dashboard';
 
+function stripInsightsLocal(data) {
+  const cut = (run) => (run?.top ? { ...run, top: run.top.map(({ insight, ...rest }) => rest) } : run);
+  return { ...data, run: cut(data.run), runs: data.runs?.map(cut) };
+}
+
 export default function Home() {
   const [feeds, setFeeds] = useState([]);
   const [clusters, setClusters] = useState([]);
@@ -67,11 +72,6 @@ export default function Home() {
   const [eventView, setEventView] = useState(0);
   const { user } = useAuth() || {};
   const isAdmin = user?.role === 'admin'; // Today 대시보드·Top 10 전략 인사이트는 어드민만
-  // 회원은 Today 대시보드가 없으므로 첫 화면이 내 스크랩
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- 로그인 정보가 온 뒤 한 번 첫 화면을 고른다
-    if (user && !isAdmin) setPageMode((m) => (m === 'today' ? 'scraps' : m));
-  }, [user, isAdmin]);
   // 처음 진입할 때도, "전체 새로고침" 후에도 안 읽은 기사부터 보이도록 기본 탭은 "읽지 않음"
   const [activeFilter, setActiveFilter] = useState(DEFAULT_FILTER);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -462,12 +462,13 @@ export default function Home() {
   useEffect(() => {
     try {
       const saved = JSON.parse(window.localStorage.getItem(DASHBOARD_CACHE_KEY) || 'null');
+      // 같은 기기를 어드민과 회원이 번갈아 쓸 수 있으므로, 회원에게는 저장본의 전략 인사이트를 지워서 보여 준다
       // eslint-disable-next-line react-hooks/set-state-in-effect -- 마운트 시 저장된 대시보드 복원
-      if (saved?.run) setDashboard((cur) => cur ?? saved);
+      if (saved?.run) setDashboard((cur) => cur ?? (isAdmin ? saved : stripInsightsLocal(saved)));
     } catch {
       // 저장본이 깨졌으면 무시
     }
-  }, []);
+  }, [isAdmin]);
 
   const staleRetryRef = useRef(null);
   // 새로고침하면 대시보드를 다시 그려 보던 지난 회차 선택을 풀고 최신 회차로 돌아간다
@@ -508,7 +509,7 @@ export default function Home() {
 
   useEffect(() => {
     // 내 스크랩에서도 읽는다 — 꼭 볼 기사 자동 스크랩(동기화·표시 아이콘)이 이 응답으로 처리된다
-    if ((pageMode !== 'today' && pageMode !== 'scraps') || !isAdmin) return;
+    if (pageMode === 'scraps' ? !isAdmin : pageMode !== 'today') return; // 회원은 홈에서만 읽음(스크랩 자동 담기는 어드민 전용)
     // eslint-disable-next-line react-hooks/set-state-in-effect -- Today News·내 스크랩 진입 시 조회
     loadDashboard();
   }, [pageMode, isAdmin, loadDashboard]);
@@ -637,7 +638,7 @@ export default function Home() {
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         pageMode={pageMode}
-        onSelectToday={isAdmin ? () => setPageMode('today') : undefined}
+        onSelectToday={() => setPageMode('today')}
         onSelectScraps={() => setPageMode('scraps')}
         onSelectEvents={isAdmin ? () => { setEventToOpen(null); setEventView((v) => v + 1); setPageMode('events'); } : undefined}
         pickedCount={pickedCount}
@@ -657,7 +658,7 @@ export default function Home() {
               {pageMode === 'today' ? 'Today News' : pageMode === 'scraps' ? '내 스크랩' : pageMode === 'ceo' ? 'Top 10 전략 인사이트' : pageMode === 'events' ? '이벤트 레이더' : scopeLabel}
             </h2>
           </div>
-          {pageMode === 'today' && isAdmin ? (
+          {pageMode === 'today' ? (
             // 속보 알림·새로고침은 아이콘으로 앱 바에 (2026-12-08 시안 A · 한 줄 툴바)
             <div className="-my-2 -mr-2 flex shrink-0 items-center self-center">
               <PushToggle />
@@ -690,15 +691,17 @@ export default function Home() {
           )}
         </header>
 
-        {pageMode === 'today' && isAdmin ? (
+        {pageMode === 'today' ? (
           <>
-            <UpcomingEventsStrip
-              onOpen={(id) => {
-                setEventToOpen(id);
-                setEventView((v) => v + 1);
-                setPageMode('events');
-              }}
-            />
+            {isAdmin && (
+              <UpcomingEventsStrip
+                onOpen={(id) => {
+                  setEventToOpen(id);
+                  setEventView((v) => v + 1);
+                  setPageMode('events');
+                }}
+              />
+            )}
             <TodayDashboard
               key={dashboardView}
               data={dashboard}
@@ -706,6 +709,7 @@ export default function Home() {
               error={dashboardError}
               pickedIds={pickedIdSet}
               onTogglePick={handleTogglePickFromTop}
+              canCopy={isAdmin}
             />
           </>
         ) : pageMode === 'events' && isAdmin ? (

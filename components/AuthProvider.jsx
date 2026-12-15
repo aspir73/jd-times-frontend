@@ -6,6 +6,7 @@ import {
   getSessionToken,
   loginWithGoogle,
   logout as logoutRequest,
+  setMemberMode,
   setSessionToken,
   UNAUTHORIZED_EVENT,
 } from '@/lib/api';
@@ -203,6 +204,8 @@ export default function AuthProvider({ children }) {
   }, []);
 
   const { status, user } = state;
+  // 렌더 중에 정해 두어 자식 화면의 첫 API 호출부터 올바른 경로를 쓴다
+  setMemberMode(user?.role !== 'admin');
 
   let content;
   if (status === 'loading') {

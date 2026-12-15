@@ -483,7 +483,7 @@ function CategorySections({ sections, topRank }) {
   );
 }
 
-export default function TodayDashboard({ data, loading, error, pickedIds, onTogglePick }) {
+export default function TodayDashboard({ data, loading, error, pickedIds, onTogglePick, canCopy = false }) {
   const runs = useMemo(() => data?.runs || (data?.run ? [data.run] : []), [data]);
   const [picked, setPicked] = useState(null);
   const run = runs.find((r) => r.generatedAt === picked) || runs[0] || null;
@@ -543,7 +543,7 @@ export default function TodayDashboard({ data, loading, error, pickedIds, onTogg
               <SectionHeading
                 title={`꼭 볼 기사 Top ${run.top.length}`}
                 note={`${shortDateTime(run.generatedAt)} 기준 ${windowLabel(run.generatedAt)}`}
-                action={<CopyTopButton run={run} />}
+                action={canCopy ? <CopyTopButton run={run} /> : undefined}
               />
               <TopTen key={run.generatedAt} top={run.top} pickedIds={pickedIds} onTogglePick={onTogglePick} />
             </div>
