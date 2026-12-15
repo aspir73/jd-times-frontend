@@ -71,7 +71,17 @@ export default function Home() {
   const [eventToOpen, setEventToOpen] = useState(null);
   const [eventView, setEventView] = useState(0);
   const { user } = useAuth() || {};
-  const isAdmin = user?.role === 'admin'; // Today 대시보드·Top 10 전략 인사이트는 어드민만
+  const isAdmin = user?.role === 'admin'; // Top 10 전략 인사이트·이벤트 레이더는 어드민만
+  // 회원 기능 권한(어드민이 관리 화면에서 체크박스로 설정, 서버가 /api/auth/me로 내려 줌). 어드민은 전부 허용.
+  const perms = user?.permissions || {};
+  const canManageFeeds = isAdmin || !!perms.feeds;
+  const canCopyTop = isAdmin || !!perms.copyTop;
+  const canBreaking = isAdmin || perms.breakingPush !== false;
+  const canScraps = isAdmin || perms.scraps !== false;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 스크랩 권한이 꺼진 회원이 스크랩 화면에 머물지 않게
+    if (user && !canScraps) setPageMode((m) => (m === 'scraps' ? 'today' : m));
+  }, [user, canScraps]);
   // 처음 진입할 때도, "전체 새로고침" 후에도 안 읽은 기사부터 보이도록 기본 탭은 "읽지 않음"
   const [activeFilter, setActiveFilter] = useState(DEFAULT_FILTER);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -294,10 +304,10 @@ export default function Home() {
 
   useEffect(() => {
     // 사이드바 '내 스크랩' 개수 표시를 위해 Today News에서도 미리 불러 둔다
-    if (pageMode !== 'today' && pageMode !== 'scraps') return;
+    if (!canScraps || (pageMode !== 'today' && pageMode !== 'scraps')) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 진입 시 전체 조회 (기간/날짜 필터는 클라이언트에서 처리)
     loadPicks();
-  }, [pageMode, loadPicks]);
+  }, [pageMode, loadPicks, canScraps]);
 
   const handleTogglePick = useCallback(
     async (article) => {
@@ -634,12 +644,12 @@ export default function Home() {
         onAddFeedClick={() => setFeedManagerView('add')}
         onManageFeedsClick={() => setFeedManagerView('list')}
         onEditFeedClick={(feed) => setFeedManagerView({ edit: feed.id })}
-        canManageFeeds={isAdmin}
+        canManageFeeds={canManageFeeds}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         pageMode={pageMode}
         onSelectToday={() => setPageMode('today')}
-        onSelectScraps={() => setPageMode('scraps')}
+        onSelectScraps={canScraps ? () => setPageMode('scraps') : undefined}
         onSelectEvents={isAdmin ? () => { setEventToOpen(null); setEventView((v) => v + 1); setPageMode('events'); } : undefined}
         pickedCount={pickedCount}
       />
@@ -661,7 +671,7 @@ export default function Home() {
           {pageMode === 'today' ? (
             // 속보 알림·새로고침은 아이콘으로 앱 바에 (2026-12-08 시안 A · 한 줄 툴바)
             <div className="-my-2 -mr-2 flex shrink-0 items-center self-center">
-              <PushToggle />
+              {canBreaking && <PushToggle />}
               <button
                 onClick={() => {
                   setDashboardView((v) => v + 1);
@@ -708,8 +718,9 @@ export default function Home() {
               loading={dashboardLoading}
               error={dashboardError}
               pickedIds={pickedIdSet}
-              onTogglePick={handleTogglePickFromTop}
-              canCopy={isAdmin}
+              onTogglePick={canScraps ? handleTogglePickFromTop : undefined}
+              canCopy={canCopyTop}
+              showBreaking={canBreaking}
             />
           </>
         ) : pageMode === 'events' && isAdmin ? (
@@ -831,7 +842,7 @@ export default function Home() {
                     cluster={cluster}
                     onToggleRead={handleToggleRead}
                     onToggleBookmark={handleToggleBookmark}
-                    onTogglePick={handleTogglePick}
+                    onTogglePick={canScraps ? handleTogglePick : undefined}
                     selected={selectedIds.has(cluster.clusterId)}
                     onToggleSelect={handleToggleSelect}
                   />
@@ -844,7 +855,7 @@ export default function Home() {
                   cluster={cluster}
                   onToggleRead={handleToggleRead}
                   onToggleBookmark={handleToggleBookmark}
-                  onTogglePick={handleTogglePick}
+                  onTogglePick={canScraps ? handleTogglePick : undefined}
                   selected={selectedIds.has(cluster.clusterId)}
                   onToggleSelect={handleToggleSelect}
                 />
@@ -855,7 +866,7 @@ export default function Home() {
         )}
       </main>
 
-      {feedManagerView && isAdmin && (
+      {feedManagerView && canManageFeeds && (
         <FeedManagerSheet
           feeds={feeds}
           unreadByFeed={unreadByFeed}
@@ -863,7 +874,7 @@ export default function Home() {
           onCreate={handleAddFeed}
           onUpdate={handleUpdateFeed}
           onDelete={handleDeleteFeed}
-          onToggleMemberVisible={handleToggleMemberVisible}
+          onToggleMemberVisible={isAdmin ? handleToggleMemberVisible : undefined}
           onClose={() => setFeedManagerView(null)}
         />
       )}

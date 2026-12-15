@@ -8,11 +8,13 @@ import UsersPanel from '@/components/admin/UsersPanel';
 import FeedsPanel from '@/components/admin/FeedsPanel';
 import ClicksPanel from '@/components/admin/ClicksPanel';
 import SystemPanel from '@/components/admin/SystemPanel';
+import PermissionsPanel from '@/components/admin/PermissionsPanel';
 
 const TABS = [
   { key: 'system', label: '시스템 현황' },
   { key: 'stats', label: '사용 통계' },
   { key: 'users', label: '사용자 · 관심 RSS' },
+  { key: 'permissions', label: '회원 권한' },
   { key: 'feeds', label: '전체 피드 현황' },
   { key: 'clicks', label: '공유 링크 클릭' },
 ];
@@ -74,6 +76,7 @@ export default function AdminPage() {
         {tab === 'system' && <SystemPanel />}
         {tab === 'stats' && <StatsPanel />}
         {tab === 'users' && <UsersPanel />}
+        {tab === 'permissions' && <PermissionsPanel />}
         {tab === 'feeds' && <FeedsPanel />}
         {tab === 'clicks' && <ClicksPanel />}
       </main>

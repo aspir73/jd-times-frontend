@@ -483,7 +483,7 @@ function CategorySections({ sections, topRank }) {
   );
 }
 
-export default function TodayDashboard({ data, loading, error, pickedIds, onTogglePick, canCopy = false }) {
+export default function TodayDashboard({ data, loading, error, pickedIds, onTogglePick, canCopy = false, showBreaking = true }) {
   const runs = useMemo(() => data?.runs || (data?.run ? [data.run] : []), [data]);
   const [picked, setPicked] = useState(null);
   const run = runs.find((r) => r.generatedAt === picked) || runs[0] || null;
@@ -502,7 +502,7 @@ export default function TodayDashboard({ data, loading, error, pickedIds, onTogg
       )}
 
       {/* 긴급 속보 1건 — 회차와 상관없이 맨 위 (앱이 열려 있으면 3분마다 다시 확인) */}
-      <BreakingNews initial={data?.breaking} />
+      {showBreaking && <BreakingNews initial={data?.breaking} />}
 
       {loading && !run && <p className="py-6 text-center text-sm text-(--color-ink-soft)">대시보드 불러오는 중…</p>}
 
