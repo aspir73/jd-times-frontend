@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import Sidebar from '@/components/Sidebar';
+import MobileTabBar from '@/components/MobileTabBar';
+import { groupFeedsByDomain } from '@/lib/category';
 import FilterBar from '@/components/FilterBar';
 import SearchFilters from '@/components/SearchFilters';
 import Toolbar from '@/components/Toolbar';
@@ -654,7 +656,7 @@ export default function Home() {
         pickedCount={pickedCount}
       />
 
-      <main className="flex-1 min-w-0">
+      <main className="flex-1 min-w-0 pb-20 md:pb-0">
         <header className="px-6 pt-6 pb-3 flex items-baseline justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -700,6 +702,24 @@ export default function Home() {
           </span>
           )}
         </header>
+
+        {pageMode === 'browse' && (
+          <div className="md:hidden flex gap-2 overflow-x-auto px-6 pb-2" aria-label="분야 선택">
+            {[{ type: 'all', label: '전체' }, ...groupFeedsByDomain(feeds).map((d) => ({ type: 'domain', value: d.domain, label: d.domain }))].map((c) => {
+              const on = selected.type === c.type && (c.type === 'all' || selected.value === c.value);
+              return (
+                <button
+                  key={c.label}
+                  type="button"
+                  onClick={() => setSelected(c.type === 'all' ? { type: 'all' } : { type: 'domain', value: c.value })}
+                  className={['shrink-0 min-h-9 rounded-full px-3 text-xs cursor-pointer', on ? 'bg-(--color-ink) text-(--color-paper)' : 'border border-(--color-rule) text-(--color-ink)'].join(' ')}
+                >
+                  {c.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {pageMode === 'today' ? (
           <>
@@ -865,6 +885,19 @@ export default function Home() {
         </>
         )}
       </main>
+
+      <MobileTabBar
+        pageMode={pageMode}
+        isAdmin={isAdmin}
+        pickedCount={pickedCount}
+        canManageFeeds={canManageFeeds}
+        onSelectHome={() => setPageMode('today')}
+        onSelectBrowse={() => setPageMode('browse')}
+        onSelectScraps={canScraps ? () => setPageMode('scraps') : undefined}
+        onSelectEvents={isAdmin ? () => { setEventToOpen(null); setEventView((v) => v + 1); setPageMode('events'); } : undefined}
+        onAddFeed={() => setFeedManagerView('add')}
+        onManageFeeds={() => setFeedManagerView('list')}
+      />
 
       {feedManagerView && canManageFeeds && (
         <FeedManagerSheet
