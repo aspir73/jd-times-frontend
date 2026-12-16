@@ -12,7 +12,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { safeHref, shareLinkFor } from '@/lib/safeLink';
-import { formatTopItem, dateWithWeekday, MESSAGE_DIVIDER } from '@/lib/topMessage';
+import { formatTopItem, MESSAGE_DIVIDER } from '@/lib/topMessage';
 import { SHARE_BASE } from '@/lib/api';
 import Sheet from '@/components/feeds/Sheet';
 import BreakingNews from '@/components/BreakingNews';
@@ -156,11 +156,11 @@ function shareLink(item, runCode) {
  */
 function formatTopMessage(run) {
   const p = parseKst(run.generatedAt);
-  const [yy, mo, d] = (p?.date || '').split('-').map(Number);
-  const head = `JD Times ${dateWithWeekday(yy, mo, d)} ${slotLabelOf(run.generatedAt)} 기준`;
+  const [, mo, d] = (p?.date || '').split('-').map(Number);
+  const head = `JD Times ${mo}/${d} ${slotLabelOf(run.generatedAt)} 기준`;
   const runCode = slotLabelOf(run.generatedAt).replace(':', ''); // '07:00' → '0700' (회차별 클릭 집계용)
   const items = run.top.map((item) => formatTopItem(item.title, item.summary, shareLink(item, runCode)));
-  return [head, MESSAGE_DIVIDER, '', items.join('\n\n')].join('\n');
+  return [head, MESSAGE_DIVIDER, items.join('\n\n')].join('\n');
 }
 
 function CopyIcon() {
